@@ -1,15 +1,15 @@
-#include "swd_delta/viscoelastic.hpp"
+#include "mora/viscoelastic.hpp"
 
-#include "swd_delta/delta_matrix.hpp"
-#include "swd_delta/elastic.hpp"
-#include "swd_delta/winding.hpp"
+#include "mora/delta_matrix.hpp"
+#include "mora/elastic.hpp"
+#include "mora/winding.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <numbers>
 
-namespace swd {
+namespace mora {
 
 namespace {
 
@@ -330,4 +330,4 @@ viscoelastic_wavenumbers(double omega,
   return ans;
 }
 
-} // namespace swd
+} // namespace mora

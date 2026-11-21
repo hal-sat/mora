@@ -1,15 +1,15 @@
 // Response of the free surface, and the quantities of a mode that follow
 // from its residue.
 
-#ifndef SWD_DELTA_RESPONSE_HPP
-#define SWD_DELTA_RESPONSE_HPP
+#ifndef MORA_RESPONSE_HPP
+#define MORA_RESPONSE_HPP
 
-#include "swd_delta/delta_matrix.hpp"
-#include "swd_delta/model.hpp"
+#include "mora/delta_matrix.hpp"
+#include "mora/model.hpp"
 
 #include <complex>
 
-namespace swd {
+namespace mora {
 
 // Surface response Y: (displacement of the free surface) = Y * (traction on
 // it), with the amplitudes U, W, T and S defined by u_x = i U, u_z = W,
@@ -82,6 +82,6 @@ struct Ellipticity
   static Ellipticity from(std::complex<double> chi);
 };
 
-} // namespace swd
+} // namespace mora
 
 #endif

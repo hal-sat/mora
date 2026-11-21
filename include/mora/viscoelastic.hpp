@@ -1,15 +1,15 @@
 // Phase velocities and attenuation coefficients of Rayleigh waves in a
 // viscoelastic layered half-space.
 
-#ifndef SWD_DELTA_VISCOELASTIC_HPP
-#define SWD_DELTA_VISCOELASTIC_HPP
+#ifndef MORA_VISCOELASTIC_HPP
+#define MORA_VISCOELASTIC_HPP
 
-#include "swd_delta/model.hpp"
+#include "mora/model.hpp"
 
 #include <complex>
 #include <vector>
 
-namespace swd {
+namespace mora {
 
 // A mode is a root k = omega / c - i alpha of the secular function (on the
 // sheet where the wavefield decays with depth in the half-space) in the
@@ -57,6 +57,6 @@ viscoelastic_wavenumbers(double omega,
                          ViscoelasticOptions const& options = {},
                          ViscoelasticStats* stats = nullptr);
 
-} // namespace swd
+} // namespace mora
 
 #endif

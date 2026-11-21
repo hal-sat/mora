@@ -1,7 +1,7 @@
-#include "swd_delta/elastic.hpp"
+#include "mora/elastic.hpp"
 
-#include "swd_delta/delta_matrix.hpp"
-#include "swd_delta/winding.hpp"
+#include "mora/delta_matrix.hpp"
+#include "mora/winding.hpp"
 
 #include <boost/math/tools/minima.hpp>
 #include <boost/math/tools/toms748_solve.hpp>
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace swd {
+namespace mora {
 
 namespace {
 
@@ -357,4 +357,4 @@ elastic_phase_velocities(double omega,
   return roots;
 }
 
-} // namespace swd
+} // namespace mora

@@ -1,10 +1,10 @@
-#include "swd_delta/response.hpp"
+#include "mora/response.hpp"
 
 #include <cmath>
 #include <limits>
 #include <numbers>
 
-namespace swd {
+namespace mora {
 
 namespace {
 
@@ -113,4 +113,4 @@ Ellipticity::from(std::complex<double> chi)
   return result;
 }
 
-} // namespace swd
+} // namespace mora

@@ -1,6 +1,6 @@
-// Command-line interface of swd_delta.
+// Command-line interface of MoRa.
 
-#include "swd_delta/curves.hpp"
+#include "mora/curves.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -16,16 +16,19 @@ namespace {
 
 namespace fs = std::filesystem;
 
-char const* const usage = R"(Usage: swd_delta -if <profile> [options]
+char const* const usage = R"(Usage: mora -if <profile> [options]
 
-Phase velocities of Rayleigh waves in a layered half-space, and their
-attenuation coefficients if the profile has Qp and Qs.
+MoRa: programs for finding Modes of Rayleigh waves.
+
+Phase velocities, medium responses and ellipticities of Rayleigh waves in a
+layered half-space, and their attenuation coefficients if the profile has Qp
+and Qs.
 
   -if,  --input-file <path>            profile: one line per layer,
                                        "thickness, Vp, Vs, rho[, Qp, Qs]";
                                        the last line is the half-space
                                        (thickness "infty")
-  -od,  --output-directory <path>      default: <profile>_results_delta/
+  -od,  --output-directory <path>      default: <profile>_results_mora/
   -nfp, --num-frequency-points <n>     number of frequency intervals; the
                                        frequencies are fmin + (fmax - fmin)
                                        / n * i for i = 0 to n (default 250)
@@ -55,7 +58,7 @@ struct Arguments
   int nf = 250;
   double fmin = 0.0;
   double fmax = 25.0;
-  swd::CurveOptions options;
+  mora::CurveOptions options;
 };
 
 Arguments
@@ -178,7 +181,7 @@ run(int argc, char** argv)
   Arguments const args = parse(argc, argv);
 
   fs::path const input = fs::absolute(args.input_file);
-  swd::Profile const profile = swd::Profile::read(input.string());
+  mora::Profile const profile = mora::Profile::read(input.string());
   bool const viscoelastic =
     profile.has_attenuation && not args.options.ignore_attenuation;
   if (args.options.reference_frequency && not viscoelastic) {
@@ -189,7 +192,7 @@ run(int argc, char** argv)
 
   fs::path output = args.output_directory.empty()
                       ? input.parent_path() /
-                          (input.stem().string() + "_results_delta")
+                          (input.stem().string() + "_results_mora")
                       : fs::absolute(args.output_directory);
   fs::create_directories(output);
 
@@ -199,8 +202,8 @@ run(int argc, char** argv)
   }
 
   auto const start = std::chrono::steady_clock::now();
-  swd::Curves const curves =
-    swd::compute_curves(profile, frequency, args.options);
+  mora::Curves const curves =
+    mora::compute_curves(profile, frequency, args.options);
   double const seconds = std::chrono::duration<double>(
                            std::chrono::steady_clock::now() - start)
                            .count();
@@ -309,7 +312,7 @@ main(int argc, char** argv)
   try {
     return run(argc, argv);
   } catch (std::exception const& e) {
-    std::cerr << "swd_delta: error: " << e.what() << "\n";
+    std::cerr << "mora: error: " << e.what() << "\n";
     return 1;
   }
 }

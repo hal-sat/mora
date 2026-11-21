@@ -1,13 +1,13 @@
 // Phase velocities of Rayleigh waves in an elastic layered half-space.
 
-#ifndef SWD_DELTA_ELASTIC_HPP
-#define SWD_DELTA_ELASTIC_HPP
+#ifndef MORA_ELASTIC_HPP
+#define MORA_ELASTIC_HPP
 
-#include "swd_delta/model.hpp"
+#include "mora/model.hpp"
 
 #include <vector>
 
-namespace swd {
+namespace mora {
 
 struct ElasticOptions
 {
@@ -63,6 +63,6 @@ count_elastic_roots(double omega,
                     double c_high,
                     ElasticStats* stats = nullptr);
 
-} // namespace swd
+} // namespace mora
 
 #endif

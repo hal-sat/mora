@@ -1,8 +1,8 @@
-// Tests of swd_delta. Usage: test_swd_delta <case>
+// Tests of MoRa. Usage: test_mora <case>
 
-#include "swd_delta/curves.hpp"
-#include "swd_delta/delta_matrix.hpp"
-#include "swd_delta/response.hpp"
+#include "mora/curves.hpp"
+#include "mora/delta_matrix.hpp"
+#include "mora/response.hpp"
 
 #include <cmath>
 #include <functional>
@@ -37,10 +37,10 @@ check_close(double value, double expected, double tolerance,
   }
 }
 
-swd::Profile
-make_profile(std::vector<swd::Layer> const& layers, bool has_attenuation)
+mora::Profile
+make_profile(std::vector<mora::Layer> const& layers, bool has_attenuation)
 {
-  swd::Profile profile;
+  mora::Profile profile;
   profile.layers = layers;
   profile.has_attenuation = has_attenuation;
   return profile;
@@ -49,11 +49,11 @@ make_profile(std::vector<swd::Layer> const& layers, bool has_attenuation)
 double const inf = std::numeric_limits<double>::infinity();
 
 // One layer over a half-space (demo/OrgM1.profile).
-std::vector<swd::Layer> const two_layers{ { 40.0, 800.0, 300.0, 1.5 },
+std::vector<mora::Layer> const two_layers{ { 40.0, 800.0, 300.0, 1.5 },
                                           { inf, 1500.0, 700.0, 1.8 } };
 
 // Model of Ikeda et al. (2012) with a low-velocity layer.
-std::vector<swd::Layer> const with_lvl{ { 10.0, 1500.0, 180.0, 1.78 },
+std::vector<mora::Layer> const with_lvl{ { 10.0, 1500.0, 180.0, 1.78 },
                                         { 10.0, 1700.0, 350.0, 1.84 },
                                         { 20.0, 1550.0, 250.0, 1.81 },
                                         { inf, 1950.0, 600.0, 1.93 } };
@@ -69,11 +69,11 @@ half_space()
 {
   // Rayleigh wave of a homogeneous half-space with a Poisson's ratio of
   // 0.25: c / beta = sqrt(2 - 2 / sqrt(3)).
-  swd::Profile const profile =
+  mora::Profile const profile =
     make_profile({ { inf, 1000.0 * std::sqrt(3.0), 1000.0, 2.0 } }, false);
   double const omega = omega_of(5.0);
-  auto const c = swd::elastic_phase_velocities(
-    omega, swd::elastic_medium(profile, omega));
+  auto const c = mora::elastic_phase_velocities(
+    omega, mora::elastic_medium(profile, omega));
   check(c.size() == 1, "one mode in a half-space");
   if (not c.empty()) {
     check_close(c[0], 1000.0 * std::sqrt(2.0 - 2.0 / std::sqrt(3.0)), 1e-8,
@@ -85,11 +85,11 @@ void
 two_layers_case()
 {
   // Reference values: mode-kissing (Pan and Chen, 2025), commit c8a1d2c.
-  swd::Profile const profile = make_profile(two_layers, false);
+  mora::Profile const profile = make_profile(two_layers, false);
   double const omega = omega_of(10.0);
-  swd::ElasticStats stats;
-  auto const c = swd::elastic_phase_velocities(
-    omega, swd::elastic_medium(profile, omega), {}, &stats);
+  mora::ElasticStats stats;
+  auto const c = mora::elastic_phase_velocities(
+    omega, mora::elastic_medium(profile, omega), {}, &stats);
   std::vector<double> const expected{ 284.0003074155, 378.7027656069,
                                       581.962173449, 695.9053650385 };
   check(c.size() == expected.size(), "number of modes at 10 Hz");
@@ -103,11 +103,11 @@ two_layers_case()
 void
 low_velocity_layer()
 {
-  swd::Profile const profile = make_profile(with_lvl, false);
+  mora::Profile const profile = make_profile(with_lvl, false);
   double const omega = omega_of(20.0);
-  swd::Medium<double> const medium = swd::elastic_medium(profile, omega);
-  swd::ElasticStats stats;
-  auto const c = swd::elastic_phase_velocities(omega, medium, {}, &stats);
+  mora::Medium<double> const medium = mora::elastic_medium(profile, omega);
+  mora::ElasticStats stats;
+  auto const c = mora::elastic_phase_velocities(omega, medium, {}, &stats);
   std::vector<double> const expected{ 172.983560152, 262.5725967972,
                                       266.5407080504, 311.8976636431,
                                       347.6508308194, 456.395364789,
@@ -120,9 +120,9 @@ low_velocity_layer()
   check(stats.unconfirmed == 0, "the number of modes is confirmed");
 
   // The count agrees with the number of roots in a part of the range.
-  check(swd::count_elastic_roots(omega, medium, 200.0, 300.0) == 2,
+  check(mora::count_elastic_roots(omega, medium, 200.0, 300.0) == 2,
         "two roots between 200 and 300 m/s");
-  check(swd::count_elastic_roots(omega, medium, 270.0, 300.0) == 0,
+  check(mora::count_elastic_roots(omega, medium, 270.0, 300.0) == 0,
         "no root between 270 and 300 m/s");
 }
 
@@ -132,17 +132,17 @@ close_pair()
   // High impedance contrast: at 13.8 Hz two modes are 10 m/s apart
   // (482.657 and 492.453 m/s) and both lie between two samples of the
   // first pass; they are found only by counting.
-  swd::Profile const profile = make_profile(
+  mora::Profile const profile = make_profile(
     { { 20.0, 300.0, 150.0, 1.7 }, { inf, 2000.0, 1000.0, 2.0 } }, false);
   double const omega = omega_of(13.8);
-  swd::Medium<double> const medium = swd::elastic_medium(profile, omega);
+  mora::Medium<double> const medium = mora::elastic_medium(profile, omega);
 
-  swd::ElasticOptions unverified;
+  mora::ElasticOptions unverified;
   unverified.verify = false;
   auto const first_pass =
-    swd::elastic_phase_velocities(omega, medium, unverified);
-  swd::ElasticStats stats;
-  auto const c = swd::elastic_phase_velocities(omega, medium, {}, &stats);
+    mora::elastic_phase_velocities(omega, medium, unverified);
+  mora::ElasticStats stats;
+  auto const c = mora::elastic_phase_velocities(omega, medium, {}, &stats);
   check(c.size() == first_pass.size() + 2,
         "counting recovers the pair that the first pass misses");
   check(stats.unconfirmed == 0, "the number of modes is confirmed");
@@ -160,12 +160,12 @@ elastic_limit()
 {
   // Q <= 0 in every layer: the roots are those of the elastic medium and
   // the attenuation vanishes.
-  std::vector<swd::Layer> layers = with_lvl;
-  swd::Profile const elastic = make_profile(layers, false);
-  swd::Profile const lossless = make_profile(layers, true);
+  std::vector<mora::Layer> layers = with_lvl;
+  mora::Profile const elastic = make_profile(layers, false);
+  mora::Profile const lossless = make_profile(layers, true);
   std::vector<double> const frequency{ 5.0, 12.0, 20.0 };
-  swd::Curves const a = swd::compute_curves(elastic, frequency);
-  swd::Curves const b = swd::compute_curves(lossless, frequency);
+  mora::Curves const a = mora::compute_curves(elastic, frequency);
+  mora::Curves const b = mora::compute_curves(lossless, frequency);
   check(b.viscoelastic && not a.viscoelastic, "kind of medium");
   check(b.viscoelastic_stats.unconfirmed == 0, "count confirmed");
   for (size_t i = 0; i < frequency.size(); ++i) {
@@ -186,12 +186,12 @@ viscoelastic()
 {
   // demo/OrgM1_viscoelastic.profile at 10 Hz. Reference values of the
   // first three modes: surface_wave_dispersion_grtm (commit 582d8c3).
-  std::vector<swd::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
+  std::vector<mora::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
                                           10.0 },
                                         { inf, 1500.0, 700.0, 1.8, 30.0,
                                           30.0 } };
-  swd::Profile const profile = make_profile(layers, true);
-  swd::Curves const curves = swd::compute_curves(profile, { 10.0 });
+  mora::Profile const profile = make_profile(layers, true);
+  mora::Curves const curves = mora::compute_curves(profile, { 10.0 });
   check(curves.viscoelastic_stats.unconfirmed == 0, "count confirmed");
   std::vector<double> const c{ 283.9825297284245, 378.31884506591746,
                                585.7535469911544 };
@@ -209,25 +209,25 @@ viscoelastic()
 
   // Every returned wavenumber is a root of the secular function.
   double const omega = omega_of(10.0);
-  auto const medium = swd::viscoelastic_medium(profile, omega);
+  auto const medium = mora::viscoelastic_medium(profile, omega);
   for (size_t j = 0; j < curves.phase_velocity[0].size(); ++j) {
     Complex const k{ omega / curves.phase_velocity[0][j],
                      -curves.attenuation[0][j] };
     double const h = 1e-7 * std::abs(k);
-    Complex const derivative = (swd::secular_function(omega, k + h, medium) -
-                                swd::secular_function(omega, k - h, medium)) /
+    Complex const derivative = (mora::secular_function(omega, k + h, medium) -
+                                mora::secular_function(omega, k - h, medium)) /
                                (2.0 * h);
     double const distance =
-      std::abs(swd::secular_function(omega, k, medium) / derivative) /
+      std::abs(mora::secular_function(omega, k, medium) / derivative) /
       std::abs(k);
     check(distance < 1e-10, "returned wavenumber is a root");
   }
 
   // With a reference frequency equal to the frequency itself, the
   // constant-Q model gives the same medium.
-  swd::CurveOptions options;
+  mora::CurveOptions options;
   options.reference_frequency = 10.0;
-  swd::Curves const same = swd::compute_curves(profile, { 10.0 }, options);
+  mora::Curves const same = mora::compute_curves(profile, { 10.0 }, options);
   check(same.phase_velocity[0].size() == curves.phase_velocity[0].size(),
         "same modes with the reference frequency");
   for (size_t j = 0; j < std::min(same.phase_velocity[0].size(),
@@ -245,14 +245,14 @@ attenuated_crossing()
   // only approach each other in the elastic medium cross, and there are two
   // roots (about 791 and 994 m/s) where the elastic medium has one
   // (816 m/s). The second one has no elastic counterpart.
-  std::vector<swd::Layer> const layers{ { 20.0, 300.0, 150.0, 1.7, 30.0,
+  std::vector<mora::Layer> const layers{ { 20.0, 300.0, 150.0, 1.7, 30.0,
                                           30.0 },
                                         { inf, 2000.0, 1000.0, 2.0, 90.0,
                                           90.0 } };
-  swd::Profile const profile = make_profile(layers, true);
-  swd::CurveOptions options;
+  mora::Profile const profile = make_profile(layers, true);
+  mora::CurveOptions options;
   options.viscoelastic.max_attenuation_ratio = 0.5;
-  swd::Curves const curves = swd::compute_curves(profile, { 13.2 }, options);
+  mora::Curves const curves = mora::compute_curves(profile, { 13.2 }, options);
   check(curves.viscoelastic_stats.unconfirmed == 0, "count confirmed");
   bool found_steep = false;
   bool found_flat = false;
@@ -274,8 +274,8 @@ medium_response_case()
   // demo/OrgM1.profile at 10 Hz. Reference values of the first three
   // modes: surface_wave_dispersion_grtm (commit 582d8c3), which evaluates
   // the residue by a contour integral.
-  swd::Profile const profile = make_profile(two_layers, false);
-  swd::Curves const curves = swd::compute_curves(profile, { 10.0 });
+  mora::Profile const profile = make_profile(two_layers, false);
+  mora::Curves const curves = mora::compute_curves(profile, { 10.0 });
   std::vector<double> const expected{ 2.267449170425004e-07,
                                       9.214801984181208e-08,
                                       1.8223342281866102e-08 };
@@ -288,14 +288,14 @@ medium_response_case()
 
   // The medium response is k times the residue of Y_zz, here taken by a
   // contour integral around a complex root of a viscoelastic medium.
-  std::vector<swd::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
+  std::vector<mora::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
                                           10.0 },
                                         { inf, 1500.0, 700.0, 1.8, 30.0,
                                           30.0 } };
-  swd::Profile const lossy = make_profile(layers, true);
+  mora::Profile const lossy = make_profile(layers, true);
   double const omega = omega_of(10.0);
-  auto const medium = swd::viscoelastic_medium(lossy, omega);
-  swd::Curves const lossy_curves = swd::compute_curves(lossy, { 10.0 });
+  auto const medium = mora::viscoelastic_medium(lossy, omega);
+  mora::Curves const lossy_curves = mora::compute_curves(lossy, { 10.0 });
   check(lossy_curves.medium_response[0].size() ==
           lossy_curves.phase_velocity[0].size(),
         "one value per mode of the viscoelastic medium");
@@ -308,10 +308,10 @@ medium_response_case()
     for (int m = 0; m < n_points; ++m) {
       Complex const dk =
         std::polar(radius, 2.0 * std::numbers::pi * (m + 0.5) / n_points);
-      residue += dk * swd::surface_response(omega, k + dk, medium).zz;
+      residue += dk * mora::surface_response(omega, k + dk, medium).zz;
     }
     residue /= n_points;
-    Complex const a = swd::medium_response(omega, k, medium);
+    Complex const a = mora::medium_response(omega, k, medium);
     check(std::abs(a - k * residue) < 1e-8 * std::abs(a),
           "medium response equals k times the residue of Y_zz");
     check_close(lossy_curves.medium_response[0][j], std::abs(a),
@@ -325,17 +325,17 @@ max_modes()
   // The lowest modes of a limited search are those of the full search.
   std::vector<double> const frequency{ 6.0, 13.2, 20.0, 24.4 };
   for (bool lossy : { false, true }) {
-    std::vector<swd::Layer> layers{ { 20.0, 300.0, 150.0, 1.7 },
+    std::vector<mora::Layer> layers{ { 20.0, 300.0, 150.0, 1.7 },
                                     { inf, 2000.0, 1000.0, 2.0 } };
     if (lossy) {
       layers[0].qp = layers[0].qs = 30.0;
       layers[1].qp = layers[1].qs = 90.0;
     }
-    swd::Profile const profile = make_profile(layers, lossy);
-    swd::Curves const full = swd::compute_curves(profile, frequency);
-    swd::CurveOptions options;
+    mora::Profile const profile = make_profile(layers, lossy);
+    mora::Curves const full = mora::compute_curves(profile, frequency);
+    mora::CurveOptions options;
     options.max_modes = 3;
-    swd::Curves const limited = swd::compute_curves(profile, frequency, options);
+    mora::Curves const limited = mora::compute_curves(profile, frequency, options);
     for (size_t i = 0; i < frequency.size(); ++i) {
       size_t const n = std::min<size_t>(3, full.phase_velocity[i].size());
       check(limited.phase_velocity[i].size() == n, "number of modes");
@@ -367,9 +367,9 @@ ellipticity_case()
 {
   // Homogeneous half-space with a Poisson's ratio of 0.25: retrograde.
   {
-    swd::Profile const profile =
+    mora::Profile const profile =
       make_profile({ { inf, 1000.0 * std::sqrt(3.0), 1000.0, 2.0 } }, false);
-    swd::Curves const curves = swd::compute_curves(profile, { 5.0 });
+    mora::Curves const curves = mora::compute_curves(profile, { 5.0 });
     double const x = std::sqrt(2.0 - 2.0 / std::sqrt(3.0));
     check(curves.ellipticity[0].size() == 1, "one mode in a half-space");
     check(curves.ellipticity_phase.empty(), "no phase for an elastic medium");
@@ -385,15 +385,15 @@ ellipticity_case()
   // frequencies, both retrograde, and is prograde between the frequency at
   // which the vertical displacement vanishes and that at which the
   // horizontal one does.
-  std::vector<swd::Layer> const contrast{ { 20.0, 300.0, 150.0, 1.7 },
+  std::vector<mora::Layer> const contrast{ { 20.0, 300.0, 150.0, 1.7 },
                                           { inf, 2000.0, 1000.0, 2.0 } };
   {
-    swd::Profile const profile = make_profile(contrast, false);
+    mora::Profile const profile = make_profile(contrast, false);
     std::vector<double> frequency;
     for (int i = 0; i <= 400; ++i) {
       frequency.push_back(0.05 + 0.1 * i);
     }
-    swd::Curves const curves = swd::compute_curves(profile, frequency);
+    mora::Curves const curves = mora::compute_curves(profile, frequency);
     auto const fundamental = [&](size_t i) {
       return curves.ellipticity[i].empty() ? std::nan("")
                                            : curves.ellipticity[i][0];
@@ -422,14 +422,14 @@ ellipticity_case()
 
     // The two forms of the ratio agree at a root.
     double const omega = omega_of(13.2);
-    auto const medium = swd::elastic_medium(profile, omega);
-    for (double c : swd::elastic_phase_velocities(omega, medium)) {
+    auto const medium = mora::elastic_medium(profile, omega);
+    for (double c : mora::elastic_phase_velocities(omega, medium)) {
       double const k = omega / c;
-      auto const e = swd::surface_minors(omega, k, medium);
+      auto const e = mora::surface_minors(omega, k, medium);
       double const first = k * e[2] / e[1];
       double const second = -e[3] / (k * e[2]);
       check_close(first, second, 1e-6 * std::abs(first), "rank-one residue");
-      check_close(swd::ellipticity(omega, c, medium), first,
+      check_close(mora::ellipticity(omega, c, medium), first,
                   1e-6 * std::abs(first), "ellipticity of an elastic mode");
     }
   }
@@ -437,13 +437,13 @@ ellipticity_case()
   // Viscoelastic medium: ratio of the residues of Y_xz and Y_zz, taken by a
   // contour integral around the complex root.
   {
-    std::vector<swd::Layer> layers = contrast;
+    std::vector<mora::Layer> layers = contrast;
     layers[0].qp = layers[0].qs = 10.0;
     layers[1].qp = layers[1].qs = 30.0;
-    swd::Profile const profile = make_profile(layers, true);
+    mora::Profile const profile = make_profile(layers, true);
     double const omega = omega_of(13.2);
-    auto const medium = swd::viscoelastic_medium(profile, omega);
-    swd::Curves const curves = swd::compute_curves(profile, { 13.2 });
+    auto const medium = mora::viscoelastic_medium(profile, omega);
+    mora::Curves const curves = mora::compute_curves(profile, { 13.2 });
     check(curves.phase_velocity[0].size() >= 3, "at least three modes");
     check(curves.ellipticity[0].size() == curves.phase_velocity[0].size() &&
             curves.ellipticity_phase[0].size() ==
@@ -459,12 +459,12 @@ ellipticity_case()
       for (int m = 0; m < n_points; ++m) {
         Complex const dk =
           std::polar(radius, 2.0 * std::numbers::pi * (m + 0.5) / n_points);
-        swd::SurfaceResponse const y =
-          swd::surface_response(omega, k + dk, medium);
+        mora::SurfaceResponse const y =
+          mora::surface_response(omega, k + dk, medium);
         xz += dk * y.xz;
         zz += dk * y.zz;
       }
-      Complex const chi = swd::ellipticity(omega, k, medium);
+      Complex const chi = mora::ellipticity(omega, k, medium);
       check(std::abs(chi - xz / zz) < 1e-7 * std::abs(chi),
             "ellipticity equals the ratio of the residues");
       // The two numbers of the curves give the complex value back.
@@ -481,15 +481,15 @@ ellipticity_case()
 
   // With almost no attenuation, the elastic values are recovered.
   {
-    std::vector<swd::Layer> layers = contrast;
-    for (swd::Layer& layer : layers) {
+    std::vector<mora::Layer> layers = contrast;
+    for (mora::Layer& layer : layers) {
       layer.qp = layer.qs = 1e9;
     }
     std::vector<double> const frequency{ 6.0, 13.2, 20.0 };
-    swd::Curves const elastic =
-      swd::compute_curves(make_profile(contrast, false), frequency);
-    swd::Curves const lossy =
-      swd::compute_curves(make_profile(layers, true), frequency);
+    mora::Curves const elastic =
+      mora::compute_curves(make_profile(contrast, false), frequency);
+    mora::Curves const lossy =
+      mora::compute_curves(make_profile(layers, true), frequency);
     for (size_t i = 0; i < frequency.size(); ++i) {
       check(lossy.ellipticity[i].size() == elastic.ellipticity[i].size(),
             "number of modes in the elastic limit");
@@ -507,10 +507,10 @@ ellipticity_case()
 
   // The option switches it off.
   {
-    swd::CurveOptions options;
+    mora::CurveOptions options;
     options.ellipticity = false;
-    swd::Curves const curves =
-      swd::compute_curves(make_profile(contrast, false), { 10.0 }, options);
+    mora::Curves const curves =
+      mora::compute_curves(make_profile(contrast, false), { 10.0 }, options);
     check(curves.ellipticity.empty() && curves.ellipticity_phase.empty(),
           "no ellipticity if it is switched off");
   }
@@ -534,7 +534,7 @@ main(int argc, char** argv)
     { "ellipticity", ellipticity_case },
   };
   if (argc != 2 || cases.find(argv[1]) == cases.end()) {
-    std::cerr << "usage: test_swd_delta <case>\n";
+    std::cerr << "usage: test_mora <case>\n";
     return 2;
   }
   cases.at(argv[1])();

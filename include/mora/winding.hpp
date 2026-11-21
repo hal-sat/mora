@@ -1,15 +1,15 @@
 // Number of zeros of an analytic function inside a closed polygon, by the
 // argument principle.
 
-#ifndef SWD_DELTA_WINDING_HPP
-#define SWD_DELTA_WINDING_HPP
+#ifndef MORA_WINDING_HPP
+#define MORA_WINDING_HPP
 
 #include <cmath>
 #include <complex>
 #include <numbers>
 #include <vector>
 
-namespace swd {
+namespace mora {
 
 struct WindingOptions
 {
@@ -92,6 +92,6 @@ argument_change(Function& f,
   return total;
 }
 
-} // namespace swd
+} // namespace mora
 
 #endif

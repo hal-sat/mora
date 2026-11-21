@@ -1,16 +1,16 @@
 // Dispersion (and attenuation) curves over a list of frequencies.
 
-#ifndef SWD_DELTA_CURVES_HPP
-#define SWD_DELTA_CURVES_HPP
+#ifndef MORA_CURVES_HPP
+#define MORA_CURVES_HPP
 
-#include "swd_delta/elastic.hpp"
-#include "swd_delta/model.hpp"
-#include "swd_delta/viscoelastic.hpp"
+#include "mora/elastic.hpp"
+#include "mora/model.hpp"
+#include "mora/viscoelastic.hpp"
 
 #include <optional>
 #include <vector>
 
-namespace swd {
+namespace mora {
 
 struct CurveOptions
 {
@@ -70,6 +70,6 @@ compute_curves(Profile const& profile,
                std::vector<double> const& frequencies,
                CurveOptions const& options = {});
 
-} // namespace swd
+} // namespace mora
 
 #endif

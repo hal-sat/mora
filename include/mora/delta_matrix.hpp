@@ -8,17 +8,17 @@
 // is therefore a root, and the number of roots in a region of the complex
 // wavenumber plane can be counted with the argument principle.
 
-#ifndef SWD_DELTA_DELTA_MATRIX_HPP
-#define SWD_DELTA_DELTA_MATRIX_HPP
+#ifndef MORA_DELTA_MATRIX_HPP
+#define MORA_DELTA_MATRIX_HPP
 
-#include "swd_delta/model.hpp"
+#include "mora/model.hpp"
 
 #include <array>
 #include <cmath>
 #include <complex>
 #include <limits>
 
-namespace swd {
+namespace mora {
 
 namespace detail {
 
@@ -342,6 +342,6 @@ surface_minors(double omega,
   return e;
 }
 
-} // namespace swd
+} // namespace mora
 
 #endif

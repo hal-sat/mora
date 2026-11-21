@@ -1,12 +1,12 @@
-#include "swd_delta/curves.hpp"
+#include "mora/curves.hpp"
 
-#include "swd_delta/response.hpp"
+#include "mora/response.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace swd {
+namespace mora {
 
 size_t
 Curves::max_modes() const
@@ -155,4 +155,4 @@ compute_curves(Profile const& profile,
   return curves;
 }
 
-} // namespace swd
+} // namespace mora

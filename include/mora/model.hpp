@@ -1,14 +1,14 @@
-// Layered half-space models for swd_delta.
+// Layered half-space models for mora.
 
-#ifndef SWD_DELTA_MODEL_HPP
-#define SWD_DELTA_MODEL_HPP
+#ifndef MORA_MODEL_HPP
+#define MORA_MODEL_HPP
 
 #include <complex>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace swd {
+namespace mora {
 
 // One line of a profile. The last layer is the half-space (its thickness is
 // infinite). Q <= 0 means that the layer is elastic.
@@ -66,6 +66,6 @@ viscoelastic_medium(Profile const& profile,
                     double omega,
                     std::optional<double> reference_frequency = std::nullopt);
 
-} // namespace swd
+} // namespace mora
 
 #endif

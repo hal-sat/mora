@@ -1,11 +1,13 @@
-# swd_delta
+# MoRa
 
-Phase velocities, medium responses and ellipticities of Rayleigh waves in a
-layered half-space and, for a viscoelastic medium (a profile with Qp and Qs), their
-attenuation coefficients. The modes are the roots of a delta-matrix secular
-function,
-and the number of roots is checked with the argument principle, so that a
-missing mode is detected instead of going unnoticed.
+Programs for finding **Mo**des of **Ra**yleigh waves.
+
+MoRa computes the phase velocities, medium responses and ellipticities of
+Rayleigh waves in a layered half-space and, for a viscoelastic medium (a
+profile with Qp and Qs), their attenuation coefficients. The modes are the
+roots of a delta-matrix secular function, and the number of roots is checked
+with the argument principle, so that a missing mode is detected instead of
+going unnoticed.
 
 ## Method
 
@@ -66,19 +68,19 @@ cmake --build build -j
 ctest --test-dir build
 ```
 
-The executable is `build/swd_delta`.
+The executable is `build/mora`.
 
 ## Usage
 
 ```bash
-build/swd_delta -if demo/OrgM1.profile
+build/mora -if demo/OrgM1.profile
 ```
 
 ```bash
-build/swd_delta -if demo/OrgM1_viscoelastic.profile
+build/mora -if demo/OrgM1_viscoelastic.profile
 ```
 
-The results are written to `<name>_results_delta/` next to the input file
+The results are written to `<name>_results_mora/` next to the input file
 (`-od` changes the directory). The program can be called from any directory.
 
 - `-nfp`: number of frequency intervals `nf`; the frequencies are
@@ -143,10 +145,10 @@ a warning with their number is printed.
 ## Library
 
 The same computation is available without files through
-`swd::compute_curves()` (`include/swd_delta/curves.hpp`), or per frequency
-through `swd::elastic_phase_velocities()`,
-`swd::viscoelastic_wavenumbers()`, `swd::medium_response()` and
-`swd::ellipticity()`.
+`mora::compute_curves()` (`include/mora/curves.hpp`), or per frequency
+through `mora::elastic_phase_velocities()`,
+`mora::viscoelastic_wavenumbers()`, `mora::medium_response()` and
+`mora::ellipticity()`.
 
 ## Limitations
 

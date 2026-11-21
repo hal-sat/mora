@@ -1,4 +1,4 @@
-#include "swd_delta/model.hpp"
+#include "mora/model.hpp"
 
 #include <cmath>
 #include <fstream>
@@ -7,7 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace swd {
+namespace mora {
 
 namespace {
 
@@ -167,4 +167,4 @@ viscoelastic_medium(Profile const& profile,
   return medium;
 }
 
-} // namespace swd
+} // namespace mora
