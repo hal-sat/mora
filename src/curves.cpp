@@ -1,5 +1,7 @@
 #include "swd_delta/curves.hpp"
 
+#include "swd_delta/response.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -30,11 +32,21 @@ compute_curves(Profile const& profile,
   if (curves.viscoelastic) {
     curves.attenuation.resize(n);
   }
+  if (options.medium_response) {
+    curves.medium_response.resize(n);
+  }
+
+  ElasticOptions elastic_options = options.elastic;
+  elastic_options.max_modes = options.max_modes;
+  ViscoelasticOptions viscoelastic_options = options.viscoelastic;
+  viscoelastic_options.max_modes = options.max_modes;
 
   // The first pass of the elastic search only provides initial guesses for
   // the viscoelastic search, which establishes the completeness itself.
   ElasticOptions guess_options = options.elastic;
   guess_options.verify = false;
+  guess_options.max_modes =
+    options.max_modes > 0 ? options.max_modes + 2 : 0;
   ElasticStats guess_stats;
 
   std::vector<std::complex<double>> previous;
@@ -50,7 +62,13 @@ compute_curves(Profile const& profile,
       // Without attenuation the reference frequency has no effect.
       Medium<double> const medium = elastic_medium(profile, omega);
       curves.phase_velocity[i] = elastic_phase_velocities(
-        omega, medium, options.elastic, &curves.elastic_stats);
+        omega, medium, elastic_options, &curves.elastic_stats);
+      if (options.medium_response) {
+        for (double c : curves.phase_velocity[i]) {
+          curves.medium_response[i].push_back(
+            std::abs(medium_response(omega, c, medium)));
+        }
+      }
       continue;
     }
 
@@ -70,11 +88,15 @@ compute_curves(Profile const& profile,
     }
 
     std::vector<std::complex<double>> const roots = viscoelastic_wavenumbers(
-      omega, medium, guesses, options.viscoelastic,
+      omega, medium, guesses, viscoelastic_options,
       &curves.viscoelastic_stats);
     for (std::complex<double> const& k : roots) {
       curves.phase_velocity[i].push_back(omega / k.real());
       curves.attenuation[i].push_back(std::max(-k.imag(), 0.0));
+      if (options.medium_response) {
+        curves.medium_response[i].push_back(
+          std::abs(medium_response(omega, k, medium)));
+      }
     }
     previous = roots;
     omega_previous = omega;
@@ -99,6 +121,10 @@ compute_curves(Profile const& profile,
     extrapolate(curves.phase_velocity, false);
     if (curves.viscoelastic) {
       extrapolate(curves.attenuation, true);
+    }
+    // The medium response is not defined at zero frequency.
+    if (options.medium_response) {
+      curves.medium_response[0].assign(1, std::nan(""));
     }
   }
 

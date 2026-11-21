@@ -1,8 +1,9 @@
 # swd_delta
 
-Phase velocities of Rayleigh waves in a layered half-space and, for a
-viscoelastic medium (a profile with Qp and Qs), their attenuation
-coefficients. The modes are the roots of a delta-matrix secular function,
+Phase velocities and medium responses of Rayleigh waves in a layered
+half-space and, for a viscoelastic medium (a profile with Qp and Qs), their
+attenuation coefficients. The modes are the roots of a delta-matrix secular
+function,
 and the number of roots is checked with the argument principle, so that a
 missing mode is detected instead of going unnoticed.
 
@@ -33,6 +34,12 @@ missing mode is detected instead of going unnoticed.
   the region is divided until all of them are found. A root therefore does
   not need an elastic counterpart, and modes that cross each other are found
   independently.
+
+- **Medium response**: the response of the free surface to a traction is
+  the ratio of minors that are propagated from the half-space to the surface
+  by the compound-matrix method of Dunkin (1965); the medium response of a
+  mode is its residue, which is evaluated from the derivative of the secular
+  function at the root.
 
 The modes are numbered in ascending order of the phase velocity at each
 frequency.
@@ -74,6 +81,9 @@ The results are written to `<name>_results_delta/` next to the input file
 - `-nfp`: number of frequency intervals `nf`; the frequencies are
   `fmin + (fmax - fmin) / nf * i` for `i = 0` to `nf` (default 250)
 - `-lbf`, `-ubf`: `fmin` and `fmax` in Hz (default 0 and 25)
+- `-mm`: only the given number of modes with the lowest phase velocities.
+  The search is then limited to the part of the range that contains them
+- `-nmr`: do not compute the medium responses
 - `-el`: ignore Qp and Qs of the profile and treat the medium as elastic
 - `-f0`: reference frequency in Hz at which Vp and Vs of the profile are
   defined; the causal constant-Q model of Kjartansson (1979) is then used.
@@ -102,6 +112,11 @@ infty, 1500, 700, 1.8, 30, 30
 - `Rayl_phvs.csv`: frequency (Hz) followed by the phase velocity of each mode
 - `Rayl_attens.csv` (viscoelastic medium only): frequency (Hz) followed by
   the attenuation coefficient (1/m) of each mode
+- `Rayl_medium_responses.csv`: frequency (Hz) followed by the absolute value
+  of the medium response `A` of each mode for a vertical point force and the
+  vertical displacement at the free surface. Its unit follows from those of
+  the input: 1/(kPa m) for m, m/s and t/m^3. The power of a mode is
+  proportional to `c A^2`, where `c` is its phase velocity
 - `employed_params.txt`: parameters used for the computation
 
 Modes that do not exist at a frequency are written as `nan`. At zero
@@ -113,13 +128,15 @@ a warning with their number is printed.
 
 The same computation is available without files through
 `swd::compute_curves()` (`include/swd_delta/curves.hpp`), or per frequency
-through `swd::elastic_phase_velocities()` and
-`swd::viscoelastic_wavenumbers()`.
+through `swd::elastic_phase_velocities()`,
+`swd::viscoelastic_wavenumbers()` and `swd::medium_response()`.
 
 ## Limitations
 
-- The medium response and the relative power of the modes are not computed.
 - Love waves are not supported.
+- The medium response of a viscoelastic medium is the residue at the complex
+  root; it has been checked against contour integrals of the surface
+  response, but not against another program.
 - For a viscoelastic medium, roots with a phase velocity above that of the S
   wave of the half-space, with `alpha / Re(k)` above the limit, or with a
   negative attenuation coefficient are not returned, although they are
@@ -132,6 +149,13 @@ through `swd::elastic_phase_velocities()` and
 
 - Buchen, P. W., and R. Ben-Hador (1996). Free-mode surface-wave
   computations, Geophys. J. Int. 124, 869-887.
+- Dunkin, J. W. (1965). Computation of modal solutions in layered, elastic
+  media at high frequencies, Bull. Seismol. Soc. Am. 55, 335-358.
+- Harkrider, D. G. (1964). Surface waves in multilayered elastic media I,
+  Bull. Seismol. Soc. Am. 54, 627-679.
+- Herrmann, R. B. (2013). Computer Programs in Seismology: an evolving tool
+  for instruction and research, Seismol. Res. Lett. 84, 1081-1088. The
+  compound matrix follows the form used in its programs.
 - Fan, Y., X. Chen, X. Liu, J. Liu, and X. Chen (2007). Approximate
   decomposition of the dispersion equation at high frequencies and the
   number of multimodes for Rayleigh waves, Chinese J. Geophys. 50, 222-230.

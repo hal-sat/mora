@@ -50,6 +50,9 @@ public:
     // Just below the S-wave velocity of the half-space, where the secular
     // function has a branch point.
     c_max_ = medium.vs.back() * (1.0 - 1e-12);
+    full_range_height_ =
+      0.25 * (omega / c_min_ - omega / c_max_) /
+      std::max(predicted_mode_count(omega, c_max_, medium), 1.0);
   }
 
   double c_min() const { return c_min_; }
@@ -140,7 +143,12 @@ public:
     double const k_high = omega_ / c_low;
     double const predicted = predicted_mode_count(omega_, c_high, medium_) -
                              predicted_mode_count(omega_, c_low, medium_);
-    double const height = 0.25 * (k_high - k_low) / std::max(predicted, 1.0);
+    // A part of the range (a division of an interval, or the range of the
+    // lowest modes only) uses the height of the whole range if that is
+    // lower, since a higher path would take in complex roots.
+    double const height =
+      std::min(0.25 * (k_high - k_low) / std::max(predicted, 1.0),
+               full_range_height_);
     int const n_pieces =
       refinement *
       std::max(8, static_cast<int>(std::ceil(2.0 * (k_high - k_low) / height)));
@@ -263,6 +271,7 @@ private:
   WindingOptions winding_options_;
   double c_min_;
   double c_max_;
+  double full_range_height_;
 };
 
 } // namespace
@@ -312,6 +321,7 @@ elastic_phase_velocities(double omega,
   double c0 = cs[0];
   double f0 = search.f(c0);
   double const f_min = f0;
+  size_t const max_modes = static_cast<size_t>(std::max(options.max_modes, 0));
   for (size_t j = 1; j < cs.size(); ++j) {
     double const c1 = cs[j];
     double const f1 = search.f(c1);
@@ -322,20 +332,28 @@ elastic_phase_velocities(double omega,
     }
     c0 = c1;
     f0 = f1;
+    // Enough modes: the search, and the count below, end at this sample.
+    if (max_modes > 0 && roots.size() >= max_modes && f1 != 0.0) {
+      break;
+    }
   }
+  double const c_end = c0;
   double const f_max = f0;
 
   if (options.verify) {
-    int const n = search.count(c_min, c_max);
+    int const n = search.count(c_min, c_end);
     bool ok = n >= 0;
     if (ok && n != static_cast<int>(roots.size())) {
-      ok = search.recover(c_min, c_max, f_min, f_max, n, roots, 0);
+      ok = search.recover(c_min, c_end, f_min, f_max, n, roots, 0);
     }
     if (not ok) {
       ++st.unconfirmed;
     }
   }
 
+  if (max_modes > 0 && roots.size() > max_modes) {
+    roots.resize(max_modes);
+  }
   return roots;
 }
 

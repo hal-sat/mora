@@ -19,6 +19,9 @@ struct ElasticOptions
   bool verify = true;
   // Relative tolerance of the phase velocities.
   double tolerance = 1e-12;
+  // Only the modes with the lowest phase velocities, up to this number
+  // (0: all the modes). The search then stops above them.
+  int max_modes = 0;
   // See WindingOptions::direct_step.
   double direct_step = 0.0;
 };
@@ -39,9 +42,10 @@ struct ElasticStats
 double
 predicted_mode_count(double omega, double c, Medium<double> const& medium);
 
-// Phase velocities (ascending) of all the modes at the angular frequency
-// omega: the roots of the secular function between 0.8 times the lowest
-// S-wave velocity and the S-wave velocity of the half-space.
+// Phase velocities (ascending) of the modes at the angular frequency omega:
+// the roots of the secular function between 0.8 times the lowest S-wave
+// velocity and the S-wave velocity of the half-space (the lowest
+// options.max_modes of them if it is given).
 std::vector<double>
 elastic_phase_velocities(double omega,
                          Medium<double> const& medium,

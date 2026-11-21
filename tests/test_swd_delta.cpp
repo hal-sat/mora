@@ -2,6 +2,7 @@
 
 #include "swd_delta/curves.hpp"
 #include "swd_delta/delta_matrix.hpp"
+#include "swd_delta/response.hpp"
 
 #include <cmath>
 #include <functional>
@@ -267,6 +268,92 @@ attenuated_crossing()
   check(found_flat, "weakly attenuated root at 993.7 m/s");
 }
 
+void
+medium_response_case()
+{
+  // demo/OrgM1.profile at 10 Hz. Reference values of the first three
+  // modes: surface_wave_dispersion_grtm (commit 582d8c3), which evaluates
+  // the residue by a contour integral.
+  swd::Profile const profile = make_profile(two_layers, false);
+  swd::Curves const curves = swd::compute_curves(profile, { 10.0 });
+  std::vector<double> const expected{ 2.267449170425004e-07,
+                                      9.214801984181208e-08,
+                                      1.8223342281866102e-08 };
+  check(curves.medium_response[0].size() == 4, "one value per mode");
+  for (size_t j = 0;
+       j < std::min(curves.medium_response[0].size(), expected.size()); ++j) {
+    check_close(curves.medium_response[0][j], expected[j], 2e-6 * expected[j],
+                "medium response of mode " + std::to_string(j));
+  }
+
+  // The medium response is k times the residue of Y_zz, here taken by a
+  // contour integral around a complex root of a viscoelastic medium.
+  std::vector<swd::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
+                                          10.0 },
+                                        { inf, 1500.0, 700.0, 1.8, 30.0,
+                                          30.0 } };
+  swd::Profile const lossy = make_profile(layers, true);
+  double const omega = omega_of(10.0);
+  auto const medium = swd::viscoelastic_medium(lossy, omega);
+  swd::Curves const lossy_curves = swd::compute_curves(lossy, { 10.0 });
+  check(lossy_curves.medium_response[0].size() ==
+          lossy_curves.phase_velocity[0].size(),
+        "one value per mode of the viscoelastic medium");
+  for (size_t j = 0; j < lossy_curves.phase_velocity[0].size(); ++j) {
+    Complex const k{ omega / lossy_curves.phase_velocity[0][j],
+                     -lossy_curves.attenuation[0][j] };
+    double const radius = 1e-5 * std::abs(k);
+    Complex residue = 0.0;
+    int const n_points = 32;
+    for (int m = 0; m < n_points; ++m) {
+      Complex const dk =
+        std::polar(radius, 2.0 * std::numbers::pi * (m + 0.5) / n_points);
+      residue += dk * swd::surface_response(omega, k + dk, medium).zz;
+    }
+    residue /= n_points;
+    Complex const a = swd::medium_response(omega, k, medium);
+    check(std::abs(a - k * residue) < 1e-8 * std::abs(a),
+          "medium response equals k times the residue of Y_zz");
+    check_close(lossy_curves.medium_response[0][j], std::abs(a),
+                1e-12 * std::abs(a), "absolute value in the curves");
+  }
+}
+
+void
+max_modes()
+{
+  // The lowest modes of a limited search are those of the full search.
+  std::vector<double> const frequency{ 6.0, 13.2, 20.0, 24.4 };
+  for (bool lossy : { false, true }) {
+    std::vector<swd::Layer> layers{ { 20.0, 300.0, 150.0, 1.7 },
+                                    { inf, 2000.0, 1000.0, 2.0 } };
+    if (lossy) {
+      layers[0].qp = layers[0].qs = 30.0;
+      layers[1].qp = layers[1].qs = 90.0;
+    }
+    swd::Profile const profile = make_profile(layers, lossy);
+    swd::Curves const full = swd::compute_curves(profile, frequency);
+    swd::CurveOptions options;
+    options.max_modes = 3;
+    swd::Curves const limited = swd::compute_curves(profile, frequency, options);
+    for (size_t i = 0; i < frequency.size(); ++i) {
+      size_t const n = std::min<size_t>(3, full.phase_velocity[i].size());
+      check(limited.phase_velocity[i].size() == n, "number of modes");
+      for (size_t j = 0; j < std::min(n, limited.phase_velocity[i].size());
+           ++j) {
+        check_close(limited.phase_velocity[i][j], full.phase_velocity[i][j],
+                    1e-9 * full.phase_velocity[i][j], "phase velocity");
+        check_close(limited.medium_response[i][j], full.medium_response[i][j],
+                    1e-9 * full.medium_response[i][j], "medium response");
+        if (lossy) {
+          check_close(limited.attenuation[i][j], full.attenuation[i][j],
+                      1e-9 * full.attenuation[i][j], "attenuation");
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 int
@@ -280,6 +367,8 @@ main(int argc, char** argv)
     { "elastic_limit", elastic_limit },
     { "viscoelastic", viscoelastic },
     { "attenuated_crossing", attenuated_crossing },
+    { "medium_response", medium_response_case },
+    { "max_modes", max_modes },
   };
   if (argc != 2 || cases.find(argv[1]) == cases.end()) {
     std::cerr << "usage: test_swd_delta <case>\n";

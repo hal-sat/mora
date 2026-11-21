@@ -27,6 +27,10 @@ struct ViscoelasticOptions
   double min_attenuation_ratio = -0.01;
   // Relative tolerance of the wavenumbers.
   double tolerance = 1e-13;
+  // Only the modes with the lowest phase velocities, up to this number
+  // (0: all the modes). Only the part of the region that contains them is
+  // then searched.
+  int max_modes = 0;
 };
 
 struct ViscoelasticStats
@@ -40,8 +44,9 @@ struct ViscoelasticStats
   long unconfirmed = 0;
 };
 
-// All the modes at the angular frequency omega, in ascending order of the
-// phase velocity. The number of roots in the region is counted with the
+// The modes at the angular frequency omega (the options.max_modes with the
+// lowest phase velocities if it is given), in ascending order of the phase
+// velocity. The number of roots in the region is counted with the
 // argument principle, and the region is divided until every root is found.
 // guesses are wavenumbers from which roots are searched for first (e.g. the
 // roots at the previous frequency); they only save time.

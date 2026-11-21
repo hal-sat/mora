@@ -19,6 +19,11 @@ struct CurveOptions
   // Reference frequency (Hz) of the velocities of the profile; see
   // elastic_medium(). Only for a viscoelastic medium.
   std::optional<double> reference_frequency;
+  // Only the modes with the lowest phase velocities, up to this number
+  // (0: all the modes).
+  int max_modes = 0;
+  // Compute the medium response of every mode.
+  bool medium_response = true;
   ElasticOptions elastic;
   ViscoelasticOptions viscoelastic;
 };
@@ -33,6 +38,9 @@ struct Curves
   // attenuation[i][j]: attenuation coefficient (1 / length) of the same
   // mode. Empty for an elastic medium.
   std::vector<std::vector<double>> attenuation;
+  // medium_response[i][j]: absolute value of the medium response of the
+  // same mode; see medium_response(). Empty if it was not computed.
+  std::vector<std::vector<double>> medium_response;
   bool viscoelastic = false;
 
   ElasticStats elastic_stats;

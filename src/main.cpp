@@ -31,6 +31,9 @@ attenuation coefficients if the profile has Qp and Qs.
                                        / n * i for i = 0 to n (default 250)
   -lbf, --lower-bound-frequency <Hz>   fmin (default 0)
   -ubf, --upper-bound-frequency <Hz>   fmax (default 25)
+  -mm,  --max-modes <n>                only the n modes with the lowest
+                                       phase velocities (default: all)
+  -nmr, --no-medium-response           do not compute the medium responses
   -el,  --elastic                      ignore Qp and Qs
   -f0,  --reference-frequency <Hz>     frequency at which Vp and Vs of the
                                        profile are defined; the constant-Q
@@ -99,6 +102,14 @@ parse(int argc, char** argv)
     } else if (a == "-ubf" || a == "--upper-bound-frequency" ||
                a == "--upper-bound_frequency") {
       args.fmax = number(i);
+    } else if (a == "-mm" || a == "--max-modes") {
+      double const x = number(i);
+      if (x != std::floor(x) || x < 1.0) {
+        throw std::runtime_error(a + " must be a positive integer");
+      }
+      args.options.max_modes = static_cast<int>(x);
+    } else if (a == "-nmr" || a == "--no-medium-response") {
+      args.options.medium_response = false;
     } else if (a == "-el" || a == "--elastic") {
       args.options.ignore_attenuation = true;
     } else if (a == "-f0" || a == "--reference-frequency") {
@@ -194,6 +205,12 @@ run(int argc, char** argv)
   size_t const n_modes = std::max<size_t>(curves.max_modes(), 1);
   write_table(output / "Rayl_phvs.csv", frequency, curves.phase_velocity,
               n_modes);
+  if (args.options.medium_response) {
+    write_table(output / "Rayl_medium_responses.csv", frequency,
+                curves.medium_response, n_modes);
+  } else {
+    fs::remove(output / "Rayl_medium_responses.csv");
+  }
   // Remove the output of an earlier run with the other kind of medium.
   if (viscoelastic) {
     write_table(output / "Rayl_attens.csv", frequency, curves.attenuation,
@@ -208,6 +225,11 @@ run(int argc, char** argv)
     out << "fmin = " << args.fmin << " Hz\n";
     out << "fmax = " << args.fmax << " Hz\n";
     out << "df = " << (args.fmax - args.fmin) / args.nf << " Hz\n";
+    out << "max_modes = "
+        << (args.options.max_modes > 0
+              ? std::to_string(args.options.max_modes)
+              : std::string{ "all" })
+        << "\n";
     if (viscoelastic) {
       out << "medium = viscoelastic\n";
       if (args.options.reference_frequency) {

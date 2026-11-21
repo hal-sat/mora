@@ -195,6 +195,153 @@ secular_function(double omega, Scalar k, Medium<Scalar> const& medium)
   return x[1] + s * x[2] - r * (x[3] + s * x[4]);
 }
 
+// Second-order minors, at the free surface, of the two solutions that
+// satisfy the radiation condition in the half-space, by the compound-matrix
+// method of Dunkin (1965, Bull. Seismol. Soc. Am. 55, 335-358) in the form
+// used by Herrmann (2013, Seismol. Res. Lett. 84, 1081-1088) in Computer
+// Programs in Seismology. The compound matrix of a layer is written with
+// functions that are even in its vertical wavenumbers, so that, like
+// secular_function(), the minors have neither a pole nor a branch cut other
+// than those of the half-space.
+//
+// With the motion-stress vector (U, W, T, S) of the note of
+// surface_wave_dispersion_grtm (u_x = i U, u_z = W, tau_zx = i T,
+// tau_zz = S, times exp(i (omega t - k x))), the elements are, up to a
+// common smooth positive factor,
+//   [0]: the secular function (minor of the tractions T and S),
+//   [1], [3]: minors that give the response of the surface to a vertical
+//             and a horizontal traction; see surface_response().
+// The scale differs from that of secular_function(), but the roots are the
+// same.
+//
+// The common factor is exp(-exponent), where exponent is the sum of
+// (Re(gamma) + Re(nu)) d over the finite layers. It is continuous but not
+// analytic in k, so that a derivative with respect to k must be taken of
+// the minors times exp(exponent - exponent at the point of interest).
+template<typename Scalar>
+std::array<Scalar, 5>
+surface_minors(double omega,
+               Scalar k,
+               Medium<Scalar> const& medium,
+               double* exponent = nullptr)
+{
+  double total_exponent = 0.0;
+  size_t const n = medium.size();
+  Scalar const k2 = k * k;
+  double const omega2 = omega * omega;
+
+  // Half-space.
+  Scalar const beta_n = medium.vs[n - 1];
+  Scalar const ra = detail::decaying_sqrt(
+    Scalar(k2 - omega2 / (medium.vp[n - 1] * medium.vp[n - 1])));
+  Scalar const rb =
+    detail::decaying_sqrt(Scalar(k2 - omega2 / (beta_n * beta_n)));
+  double const rho_n = medium.rho[n - 1];
+  Scalar const gammk_n = 2.0 * beta_n * beta_n / omega2;
+  Scalar const gam_n = gammk_n * k2;
+  Scalar const gamm1_n = gam_n - 1.0;
+
+  std::array<Scalar, 5> e{
+    rho_n * rho_n * (gamm1_n * gamm1_n - gam_n * gammk_n * ra * rb),
+    -rho_n * ra,
+    rho_n * (gamm1_n - gammk_n * ra * rb),
+    rho_n * rb,
+    k2 - ra * rb
+  };
+
+  // Layers, from the bottom to the top.
+  for (size_t i = n - 1; i-- > 0;) {
+    double const d = medium.thickness[i];
+    double const rho = medium.rho[i];
+    Scalar const beta = medium.vs[i];
+    Scalar const gammk = 2.0 * beta * beta / omega2;
+    Scalar const gam = gammk * k2;
+    Scalar const gamm1 = gam - 1.0;
+    Scalar const twgm1 = gam + gamm1;
+    Scalar const gmgmk = gam * gammk;
+    Scalar const gmgm1 = gam * gamm1;
+    Scalar const gm1sq = gamm1 * gamm1;
+    double const rho2 = rho * rho;
+
+    auto const p = detail::hyperbolics(
+      Scalar(k2 - omega2 / (medium.vp[i] * medium.vp[i])), d);
+    auto const s = detail::hyperbolics(Scalar(k2 - omega2 / (beta * beta)), d);
+    // cosh(gamma d), sinh(gamma d) / gamma and gamma sinh(gamma d), and the
+    // same for nu, all with the exponential growth factored out.
+    Scalar const cosp = p.c;
+    Scalar const w = p.s_over_x;
+    Scalar const x = p.xs;
+    Scalar const cosq = s.c;
+    Scalar const y = s.s_over_x;
+    Scalar const z = s.xs;
+    double const a0 = std::exp(-(p.exponent + s.exponent));
+    total_exponent += p.exponent + s.exponent;
+
+    Scalar const cpcq = cosp * cosq;
+    Scalar const cpy = cosp * y;
+    Scalar const cpz = cosp * z;
+    Scalar const cqw = cosq * w;
+    Scalar const cqx = cosq * x;
+    Scalar const xy = x * y;
+    Scalar const xz = x * z;
+    Scalar const wy = w * y;
+    Scalar const wz = w * z;
+    Scalar const a0pq = a0 - cpcq;
+    Scalar const t = -2.0 * k2;
+
+    // Compound matrix of the layer.
+    Scalar ca[5][5];
+    ca[0][0] = cpcq - 2.0 * gmgm1 * a0pq - gmgmk * xz - k2 * gm1sq * wy;
+    ca[0][1] = (k2 * cpy - cqx) / rho;
+    ca[0][2] = -(twgm1 * a0pq + gammk * xz + k2 * gamm1 * wy) / rho;
+    ca[0][3] = (cpz - k2 * cqw) / rho;
+    ca[0][4] = -(2.0 * k2 * a0pq + xz + k2 * k2 * wy) / rho2;
+
+    ca[1][0] = (gmgmk * cpz - gm1sq * cqw) * rho;
+    ca[1][1] = cpcq;
+    ca[1][2] = gammk * cpz - gamm1 * cqw;
+    ca[1][3] = -wz;
+    ca[1][4] = ca[0][3];
+
+    ca[3][0] = (gm1sq * cpy - gmgmk * cqx) * rho;
+    ca[3][1] = -xy;
+    ca[3][2] = gamm1 * cpy - gammk * cqx;
+    ca[3][3] = ca[1][1];
+    ca[3][4] = ca[0][1];
+
+    ca[4][0] =
+      -(2.0 * gmgmk * gm1sq * a0pq + gmgmk * gmgmk * xz + gm1sq * gm1sq * wy) *
+      rho2;
+    ca[4][1] = ca[3][0];
+    ca[4][2] = -(gammk * gamm1 * twgm1 * a0pq + gam * gammk * gammk * xz +
+                 gamm1 * gm1sq * wy) *
+               rho;
+    ca[4][3] = ca[1][0];
+    ca[4][4] = ca[0][0];
+
+    ca[2][0] = t * ca[4][2];
+    ca[2][1] = t * ca[3][2];
+    ca[2][2] = a0 + 2.0 * (cpcq - ca[0][0]);
+    ca[2][3] = t * ca[1][2];
+    ca[2][4] = t * ca[0][2];
+
+    std::array<Scalar, 5> next;
+    for (int col = 0; col < 5; ++col) {
+      Scalar sum = 0.0;
+      for (int row = 0; row < 5; ++row) {
+        sum += ca[row][col] * e[row];
+      }
+      next[col] = sum;
+    }
+    e = next;
+  }
+
+  if (exponent) {
+    *exponent = total_exponent;
+  }
+  return e;
+}
+
 } // namespace swd
 
 #endif

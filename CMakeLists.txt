@@ -18,6 +18,7 @@ add_library(swd_delta_lib STATIC
   src/model.cpp
   src/elastic.cpp
   src/viscoelastic.cpp
+  src/response.cpp
   src/curves.cpp)
 set_target_properties(swd_delta_lib PROPERTIES OUTPUT_NAME swd_delta)
 target_include_directories(swd_delta_lib PUBLIC include)

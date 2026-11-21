@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 
 namespace swd {
@@ -253,17 +254,53 @@ viscoelastic_wavenumbers(double omega,
 
   // The boundary must not pass through a root: move it a little if the
   // count fails.
-  int n_total = -1;
-  for (double shift : { 0.0, 0.013, -0.011, 0.029, -0.023 }) {
-    Rectangle moved = region;
-    moved.v0 = region.v0 * (1.0 + shift);
-    moved.v1 = region.v1 * (1.0 + shift);
-    moved.u1 = region.u1 * (1.0 + shift);
-    n_total = search.count(moved);
-    if (n_total >= 0) {
-      region = moved;
-      break;
+  auto const count_region = [&](Rectangle& r) {
+    for (double shift : { 0.0, 0.013, -0.011, 0.029, -0.023 }) {
+      Rectangle moved = r;
+      moved.v0 = r.v0 * (1.0 + shift);
+      moved.v1 = r.v1 * (1.0 + shift);
+      moved.u1 = r.u1 * (1.0 + shift);
+      if (r.u0 > region.u0) {
+        moved.u0 = r.u0 * (1.0 - shift);
+      }
+      int const n = search.count(moved);
+      if (n >= 0) {
+        r = moved;
+        return n;
+      }
     }
+    return -1;
+  };
+
+  size_t const max_modes = static_cast<size_t>(std::max(options.max_modes, 0));
+  int n_total = -1;
+  if (max_modes > 0) {
+    // The modes with the lowest phase velocities have the largest Re(k):
+    // search only the part of the region to the right of a line that leaves
+    // at least max_modes roots there, starting just beyond the known roots
+    // and moving the line to the left until there are enough.
+    std::vector<double> known;
+    for (Complex const& k : search.roots()) {
+      if (region.contains(k)) {
+        known.push_back(k.real());
+      }
+    }
+    std::sort(known.begin(), known.end(), std::greater<double>());
+    double u_cut =
+      known.size() >= max_modes ? 0.98 * known[max_modes - 1] : region.u0;
+    for (;;) {
+      Rectangle part = region;
+      part.u0 = std::max(u_cut, region.u0);
+      n_total = count_region(part);
+      if (n_total < 0 || n_total >= static_cast<int>(max_modes) ||
+          part.u0 <= region.u0) {
+        region = part;
+        break;
+      }
+      u_cut = part.u0 - (region.u1 - part.u0);
+    }
+  } else {
+    n_total = count_region(region);
   }
 
   bool const complete = n_total >= 0 && search.divide(region, n_total, 0);
@@ -287,6 +324,9 @@ viscoelastic_wavenumbers(double omega,
   std::sort(ans.begin(), ans.end(), [](Complex const& a, Complex const& b) {
     return a.real() > b.real();
   });
+  if (max_modes > 0 && ans.size() > max_modes) {
+    ans.resize(max_modes);
+  }
   return ans;
 }
 
