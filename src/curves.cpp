@@ -35,6 +35,12 @@ compute_curves(Profile const& profile,
   if (options.medium_response) {
     curves.medium_response.resize(n);
   }
+  if (options.ellipticity) {
+    curves.ellipticity.resize(n);
+    if (curves.viscoelastic) {
+      curves.ellipticity_phase.resize(n);
+    }
+  }
 
   ElasticOptions elastic_options = options.elastic;
   elastic_options.max_modes = options.max_modes;
@@ -69,6 +75,11 @@ compute_curves(Profile const& profile,
             std::abs(medium_response(omega, c, medium)));
         }
       }
+      if (options.ellipticity) {
+        for (double c : curves.phase_velocity[i]) {
+          curves.ellipticity[i].push_back(ellipticity(omega, c, medium));
+        }
+      }
       continue;
     }
 
@@ -97,6 +108,12 @@ compute_curves(Profile const& profile,
         curves.medium_response[i].push_back(
           std::abs(medium_response(omega, k, medium)));
       }
+      if (options.ellipticity) {
+        Ellipticity const e =
+          Ellipticity::from(ellipticity(omega, k, medium));
+        curves.ellipticity[i].push_back(e.ratio);
+        curves.ellipticity_phase[i].push_back(e.phase);
+      }
     }
     previous = roots;
     omega_previous = omega;
@@ -122,9 +139,16 @@ compute_curves(Profile const& profile,
     if (curves.viscoelastic) {
       extrapolate(curves.attenuation, true);
     }
-    // The medium response is not defined at zero frequency.
+    // The medium response and the ellipticity are not defined at zero
+    // frequency.
     if (options.medium_response) {
       curves.medium_response[0].assign(1, std::nan(""));
+    }
+    if (options.ellipticity) {
+      curves.ellipticity[0].assign(1, std::nan(""));
+      if (curves.viscoelastic) {
+        curves.ellipticity_phase[0].assign(1, std::nan(""));
+      }
     }
   }
 

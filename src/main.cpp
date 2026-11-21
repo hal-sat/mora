@@ -34,6 +34,7 @@ attenuation coefficients if the profile has Qp and Qs.
   -mm,  --max-modes <n>                only the n modes with the lowest
                                        phase velocities (default: all)
   -nmr, --no-medium-response           do not compute the medium responses
+  -ne,  --no-ellipticity               do not compute the ellipticities
   -el,  --elastic                      ignore Qp and Qs
   -f0,  --reference-frequency <Hz>     frequency at which Vp and Vs of the
                                        profile are defined; the constant-Q
@@ -110,6 +111,8 @@ parse(int argc, char** argv)
       args.options.max_modes = static_cast<int>(x);
     } else if (a == "-nmr" || a == "--no-medium-response") {
       args.options.medium_response = false;
+    } else if (a == "-ne" || a == "--no-ellipticity") {
+      args.options.ellipticity = false;
     } else if (a == "-el" || a == "--elastic") {
       args.options.ignore_attenuation = true;
     } else if (a == "-f0" || a == "--reference-frequency") {
@@ -210,6 +213,18 @@ run(int argc, char** argv)
                 curves.medium_response, n_modes);
   } else {
     fs::remove(output / "Rayl_medium_responses.csv");
+  }
+  if (args.options.ellipticity) {
+    write_table(output / "Rayl_ellipticities.csv", frequency,
+                curves.ellipticity, n_modes);
+  } else {
+    fs::remove(output / "Rayl_ellipticities.csv");
+  }
+  if (args.options.ellipticity && viscoelastic) {
+    write_table(output / "Rayl_ellipticity_phases.csv", frequency,
+                curves.ellipticity_phase, n_modes);
+  } else {
+    fs::remove(output / "Rayl_ellipticity_phases.csv");
   }
   // Remove the output of an earlier run with the other kind of medium.
   if (viscoelastic) {

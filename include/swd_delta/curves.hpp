@@ -24,6 +24,8 @@ struct CurveOptions
   int max_modes = 0;
   // Compute the medium response of every mode.
   bool medium_response = true;
+  // Compute the ellipticity of every mode.
+  bool ellipticity = true;
   ElasticOptions elastic;
   ViscoelasticOptions viscoelastic;
 };
@@ -41,6 +43,16 @@ struct Curves
   // medium_response[i][j]: absolute value of the medium response of the
   // same mode; see medium_response(). Empty if it was not computed.
   std::vector<std::vector<double>> medium_response;
+  // ellipticity[i][j]: ratio of the horizontal to the vertical displacement
+  // of the same mode at the free surface, positive for a prograde and
+  // negative for a retrograde motion (Ellipticity::ratio). It is infinite
+  // where the vertical displacement vanishes. Empty if it was not computed.
+  std::vector<std::vector<double>> ellipticity;
+  // ellipticity_phase[i][j]: deviation (degrees) of the phase difference
+  // between the two displacements from a quarter of a cycle
+  // (Ellipticity::phase). Empty for an elastic medium, for which it is
+  // zero, or if the ellipticity was not computed.
+  std::vector<std::vector<double>> ellipticity_phase;
   bool viscoelastic = false;
 
   ElasticStats elastic_stats;

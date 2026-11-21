@@ -1,7 +1,7 @@
 # swd_delta
 
-Phase velocities and medium responses of Rayleigh waves in a layered
-half-space and, for a viscoelastic medium (a profile with Qp and Qs), their
+Phase velocities, medium responses and ellipticities of Rayleigh waves in a
+layered half-space and, for a viscoelastic medium (a profile with Qp and Qs), their
 attenuation coefficients. The modes are the roots of a delta-matrix secular
 function,
 and the number of roots is checked with the argument principle, so that a
@@ -40,6 +40,9 @@ missing mode is detected instead of going unnoticed.
   by the compound-matrix method of Dunkin (1965); the medium response of a
   mode is its residue, which is evaluated from the derivative of the secular
   function at the root.
+- **Ellipticity**: the residue has the rank one, so that the ratio of the
+  horizontal to the vertical displacement of a mode at the free surface is
+  the ratio of two of the same minors at the root.
 
 The modes are numbered in ascending order of the phase velocity at each
 frequency.
@@ -84,6 +87,7 @@ The results are written to `<name>_results_delta/` next to the input file
 - `-mm`: only the given number of modes with the lowest phase velocities.
   The search is then limited to the part of the range that contains them
 - `-nmr`: do not compute the medium responses
+- `-ne`: do not compute the ellipticities
 - `-el`: ignore Qp and Qs of the profile and treat the medium as elastic
 - `-f0`: reference frequency in Hz at which Vp and Vs of the profile are
   defined; the causal constant-Q model of Kjartansson (1979) is then used.
@@ -117,11 +121,23 @@ infty, 1500, 700, 1.8, 30, 30
   vertical displacement at the free surface. Its unit follows from those of
   the input: 1/(kPa m) for m, m/s and t/m^3. The power of a mode is
   proportional to `c A^2`, where `c` is its phase velocity
+- `Rayl_ellipticities.csv`: frequency (Hz) followed by the ellipticity of
+  each mode at the free surface, that is, the ratio of the amplitude of the
+  horizontal displacement to that of the vertical one (H/V of the mode). It
+  is positive for a prograde and negative for a retrograde particle motion,
+  and `inf` where the vertical displacement vanishes
+- `Rayl_ellipticity_phases.csv` (viscoelastic medium only): frequency (Hz)
+  followed by the deviation, in degrees from -90 to 90, of the phase
+  difference between the horizontal and the vertical displacement from a
+  quarter of a cycle. With the ellipticity `E` and this angle `phi`, the
+  horizontal displacement is `i E exp(i phi)` times the vertical one; `phi`
+  is zero for an elastic medium
 - `employed_params.txt`: parameters used for the computation
 
 Modes that do not exist at a frequency are written as `nan`. At zero
-frequency the fundamental mode is extrapolated from the next two
-frequencies. If the number of modes cannot be confirmed at some frequencies,
+frequency the phase velocity and the attenuation coefficient of the
+fundamental mode are extrapolated from the next two frequencies, and the
+other quantities are `nan`. If the number of modes cannot be confirmed at some frequencies,
 a warning with their number is printed.
 
 ## Library
@@ -129,7 +145,8 @@ a warning with their number is printed.
 The same computation is available without files through
 `swd::compute_curves()` (`include/swd_delta/curves.hpp`), or per frequency
 through `swd::elastic_phase_velocities()`,
-`swd::viscoelastic_wavenumbers()` and `swd::medium_response()`.
+`swd::viscoelastic_wavenumbers()`, `swd::medium_response()` and
+`swd::ellipticity()`.
 
 ## Limitations
 
@@ -137,6 +154,12 @@ through `swd::elastic_phase_velocities()`,
 - The medium response of a viscoelastic medium is the residue at the complex
   root; it has been checked against contour integrals of the surface
   response, but not against another program.
+- The ellipticity is that of a single mode. The H/V spectral ratio of
+  microtremors also depends on the contributions of the other modes and of
+  Love waves, which are not computed.
+- For a viscoelastic medium the sign of the ellipticity changes, and the
+  phase jumps between 90 and -90 degrees, where the particle motion is
+  linear; the ellipticity neither vanishes nor diverges there.
 - For a viscoelastic medium, roots with a phase velocity above that of the S
   wave of the half-space, with `alpha / Re(k)` above the limit, or with a
   negative attenuation coefficient are not returned, although they are

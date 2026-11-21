@@ -1,12 +1,30 @@
 #include "swd_delta/response.hpp"
 
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 namespace swd {
 
 namespace {
 
 using Complex = std::complex<double>;
+
+// U(0) / W(0) from the minors at a root; see ellipticity().
+template<typename Scalar>
+Scalar
+ratio_of_minors(Scalar k, std::array<Scalar, 5> const& e)
+{
+  Scalar const ke2 = k * e[2];
+  bool const vertical_dominates = std::abs(e[1]) >= std::abs(ke2);
+  Scalar const numerator = vertical_dominates ? ke2 : Scalar(-e[3]);
+  Scalar const denominator = vertical_dominates ? e[1] : ke2;
+  if (denominator == Scalar(0.0)) {
+    // Neither displacement (a root cannot have this) or no vertical one.
+    return std::numeric_limits<double>::infinity();
+  }
+  return numerator / denominator;
+}
 
 } // namespace
 
@@ -67,6 +85,32 @@ medium_response(double omega, double c, Medium<double> const& medium)
   complex_medium.thickness = medium.thickness;
   return medium_response(omega, Complex{ omega / c, 0.0 }, complex_medium)
     .real();
+}
+
+std::complex<double>
+ellipticity(double omega, Complex k, Medium<Complex> const& medium)
+{
+  return ratio_of_minors(k, surface_minors(omega, k, medium));
+}
+
+double
+ellipticity(double omega, double c, Medium<double> const& medium)
+{
+  double const k = omega / c;
+  return ratio_of_minors(k, surface_minors(omega, k, medium));
+}
+
+Ellipticity
+Ellipticity::from(std::complex<double> chi)
+{
+  // The sense of rotation is the sign of Re chi; with it taken out, the
+  // phase lies between -90 and 90 degrees.
+  double const sign = std::signbit(chi.real()) ? -1.0 : 1.0;
+  Ellipticity result;
+  result.ratio = sign * std::abs(chi);
+  result.phase = std::atan2(sign * chi.imag(), sign * chi.real()) * 180.0 /
+                 std::numbers::pi;
+  return result;
 }
 
 } // namespace swd

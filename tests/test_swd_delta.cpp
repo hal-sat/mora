@@ -354,6 +354,168 @@ max_modes()
   }
 }
 
+// Ellipticity of the Rayleigh wave of a homogeneous half-space in which the
+// ratio of its velocity to that of S waves is x.
+double
+half_space_ellipticity(double x)
+{
+  return -2.0 * std::sqrt(1.0 - x * x) / (2.0 - x * x);
+}
+
+void
+ellipticity_case()
+{
+  // Homogeneous half-space with a Poisson's ratio of 0.25: retrograde.
+  {
+    swd::Profile const profile =
+      make_profile({ { inf, 1000.0 * std::sqrt(3.0), 1000.0, 2.0 } }, false);
+    swd::Curves const curves = swd::compute_curves(profile, { 5.0 });
+    double const x = std::sqrt(2.0 - 2.0 / std::sqrt(3.0));
+    check(curves.ellipticity[0].size() == 1, "one mode in a half-space");
+    check(curves.ellipticity_phase.empty(), "no phase for an elastic medium");
+    if (not curves.ellipticity[0].empty()) {
+      check_close(curves.ellipticity[0][0],
+                  half_space_ellipticity(x), 1e-10,
+                  "ellipticity of a half-space");
+    }
+  }
+
+  // A layer on a much stiffer half-space. The fundamental mode tends to the
+  // Rayleigh wave of the half-space at low and to that of the layer at high
+  // frequencies, both retrograde, and is prograde between the frequency at
+  // which the vertical displacement vanishes and that at which the
+  // horizontal one does.
+  std::vector<swd::Layer> const contrast{ { 20.0, 300.0, 150.0, 1.7 },
+                                          { inf, 2000.0, 1000.0, 2.0 } };
+  {
+    swd::Profile const profile = make_profile(contrast, false);
+    std::vector<double> frequency;
+    for (int i = 0; i <= 400; ++i) {
+      frequency.push_back(0.05 + 0.1 * i);
+    }
+    swd::Curves const curves = swd::compute_curves(profile, frequency);
+    auto const fundamental = [&](size_t i) {
+      return curves.ellipticity[i].empty() ? std::nan("")
+                                           : curves.ellipticity[i][0];
+    };
+    // Root of the Rayleigh equation for Vp / Vs = 2, of both media.
+    double const x = 0.9325259059;
+    check_close(fundamental(0), half_space_ellipticity(x), 2e-2,
+                "low-frequency limit");
+    check_close(fundamental(400), half_space_ellipticity(x), 1e-5,
+                "high-frequency limit");
+    int sign_changes = 0;
+    double largest = 0.0;
+    double smallest = inf;
+    bool prograde = false;
+    for (size_t i = 1; i < frequency.size(); ++i) {
+      if (std::signbit(fundamental(i)) != std::signbit(fundamental(i - 1))) {
+        ++sign_changes;
+      }
+      largest = std::max(largest, std::abs(fundamental(i)));
+      smallest = std::min(smallest, std::abs(fundamental(i)));
+      prograde = prograde || fundamental(i) > 0.0;
+    }
+    check(sign_changes == 2 && prograde, "one prograde band");
+    check(largest > 20.0, "peak where the vertical displacement vanishes");
+    check(smallest < 0.25, "trough where the horizontal one vanishes");
+
+    // The two forms of the ratio agree at a root.
+    double const omega = omega_of(13.2);
+    auto const medium = swd::elastic_medium(profile, omega);
+    for (double c : swd::elastic_phase_velocities(omega, medium)) {
+      double const k = omega / c;
+      auto const e = swd::surface_minors(omega, k, medium);
+      double const first = k * e[2] / e[1];
+      double const second = -e[3] / (k * e[2]);
+      check_close(first, second, 1e-6 * std::abs(first), "rank-one residue");
+      check_close(swd::ellipticity(omega, c, medium), first,
+                  1e-6 * std::abs(first), "ellipticity of an elastic mode");
+    }
+  }
+
+  // Viscoelastic medium: ratio of the residues of Y_xz and Y_zz, taken by a
+  // contour integral around the complex root.
+  {
+    std::vector<swd::Layer> layers = contrast;
+    layers[0].qp = layers[0].qs = 10.0;
+    layers[1].qp = layers[1].qs = 30.0;
+    swd::Profile const profile = make_profile(layers, true);
+    double const omega = omega_of(13.2);
+    auto const medium = swd::viscoelastic_medium(profile, omega);
+    swd::Curves const curves = swd::compute_curves(profile, { 13.2 });
+    check(curves.phase_velocity[0].size() >= 3, "at least three modes");
+    check(curves.ellipticity[0].size() == curves.phase_velocity[0].size() &&
+            curves.ellipticity_phase[0].size() ==
+              curves.phase_velocity[0].size(),
+          "one value per mode of the viscoelastic medium");
+    for (size_t j = 0; j < curves.ellipticity[0].size(); ++j) {
+      Complex const k{ omega / curves.phase_velocity[0][j],
+                       -curves.attenuation[0][j] };
+      double const radius = 1e-5 * std::abs(k);
+      Complex xz = 0.0;
+      Complex zz = 0.0;
+      int const n_points = 32;
+      for (int m = 0; m < n_points; ++m) {
+        Complex const dk =
+          std::polar(radius, 2.0 * std::numbers::pi * (m + 0.5) / n_points);
+        swd::SurfaceResponse const y =
+          swd::surface_response(omega, k + dk, medium);
+        xz += dk * y.xz;
+        zz += dk * y.zz;
+      }
+      Complex const chi = swd::ellipticity(omega, k, medium);
+      check(std::abs(chi - xz / zz) < 1e-7 * std::abs(chi),
+            "ellipticity equals the ratio of the residues");
+      // The two numbers of the curves give the complex value back.
+      double const ratio = curves.ellipticity[0][j];
+      double const phase = curves.ellipticity_phase[0][j];
+      check(std::abs(phase) <= 90.0, "phase within a quarter of a cycle");
+      check(std::signbit(ratio) == std::signbit(chi.real()),
+            "sign is the sense of rotation");
+      check(std::abs(std::polar(ratio, phase * std::numbers::pi / 180.0) -
+                     chi) < 1e-12 * std::abs(chi),
+            "ratio and phase represent the complex ellipticity");
+    }
+  }
+
+  // With almost no attenuation, the elastic values are recovered.
+  {
+    std::vector<swd::Layer> layers = contrast;
+    for (swd::Layer& layer : layers) {
+      layer.qp = layer.qs = 1e9;
+    }
+    std::vector<double> const frequency{ 6.0, 13.2, 20.0 };
+    swd::Curves const elastic =
+      swd::compute_curves(make_profile(contrast, false), frequency);
+    swd::Curves const lossy =
+      swd::compute_curves(make_profile(layers, true), frequency);
+    for (size_t i = 0; i < frequency.size(); ++i) {
+      check(lossy.ellipticity[i].size() == elastic.ellipticity[i].size(),
+            "number of modes in the elastic limit");
+      for (size_t j = 0; j < std::min(lossy.ellipticity[i].size(),
+                                      elastic.ellipticity[i].size());
+           ++j) {
+        check_close(lossy.ellipticity[i][j], elastic.ellipticity[i][j],
+                    1e-6 * std::abs(elastic.ellipticity[i][j]),
+                    "ellipticity in the elastic limit");
+        check_close(lossy.ellipticity_phase[i][j], 0.0, 1e-4,
+                    "phase in the elastic limit");
+      }
+    }
+  }
+
+  // The option switches it off.
+  {
+    swd::CurveOptions options;
+    options.ellipticity = false;
+    swd::Curves const curves =
+      swd::compute_curves(make_profile(contrast, false), { 10.0 }, options);
+    check(curves.ellipticity.empty() && curves.ellipticity_phase.empty(),
+          "no ellipticity if it is switched off");
+  }
+}
+
 } // namespace
 
 int
@@ -369,6 +531,7 @@ main(int argc, char** argv)
     { "attenuated_crossing", attenuated_crossing },
     { "medium_response", medium_response_case },
     { "max_modes", max_modes },
+    { "ellipticity", ellipticity_case },
   };
   if (argc != 2 || cases.find(argv[1]) == cases.end()) {
     std::cerr << "usage: test_swd_delta <case>\n";
