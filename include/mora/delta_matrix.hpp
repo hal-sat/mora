@@ -202,7 +202,10 @@ secular_function(double omega, Scalar k, Medium<Scalar> const& medium)
 // Programs in Seismology. The compound matrix of a layer is written with
 // functions that are even in its vertical wavenumbers, so that, like
 // secular_function(), the minors have neither a pole nor a branch cut other
-// than those of the half-space.
+// than those of the half-space. The expressions of this matrix follow those
+// of the function dnka of mode-kissing (Copyright (c) 2024 Lei Pan, MIT
+// License), which are those of Computer Programs in Seismology (Copyright
+// (c) 2024 Robert B. Herrmann, MIT License); see THIRD_PARTY_NOTICES.
 //
 // With the motion-stress vector (U, W, T, S) of the note of
 // surface_wave_dispersion_grtm (u_x = i U, u_z = W, tau_zx = i T,

@@ -170,6 +170,18 @@ through `mora::elastic_phase_velocities()`,
   ten roots that are much closer to each other than the predicted mean
   distance could escape it.
 
+## Development
+
+The code was written mainly by Claude Fable 5.2, an AI model of Anthropic,
+under the direction of the author.
+
+## License
+
+MoRa is distributed under the MIT License; see `LICENSE`. The expressions of
+the compound matrix of a layer follow those of mode-kissing and Computer
+Programs in Seismology, both under the MIT License; see
+`THIRD_PARTY_NOTICES`.
+
 ## References
 
 - Buchen, P. W., and R. Ben-Hador (1996). Free-mode surface-wave
