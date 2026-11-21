@@ -1,0 +1,293 @@
+// Tests of swd_delta. Usage: test_swd_delta <case>
+
+#include "swd_delta/curves.hpp"
+#include "swd_delta/delta_matrix.hpp"
+
+#include <cmath>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <numbers>
+#include <string>
+
+namespace {
+
+using Complex = std::complex<double>;
+
+int failures = 0;
+
+void
+check(bool condition, std::string const& message)
+{
+  if (not condition) {
+    ++failures;
+    std::cerr << "FAILED: " << message << "\n";
+  }
+}
+
+void
+check_close(double value, double expected, double tolerance,
+            std::string const& name)
+{
+  if (not(std::abs(value - expected) <= tolerance)) {
+    ++failures;
+    std::cerr << "FAILED: " << name << " = " << value << ", expected "
+              << expected << " +- " << tolerance << "\n";
+  }
+}
+
+swd::Profile
+make_profile(std::vector<swd::Layer> const& layers, bool has_attenuation)
+{
+  swd::Profile profile;
+  profile.layers = layers;
+  profile.has_attenuation = has_attenuation;
+  return profile;
+}
+
+double const inf = std::numeric_limits<double>::infinity();
+
+// One layer over a half-space (demo/OrgM1.profile).
+std::vector<swd::Layer> const two_layers{ { 40.0, 800.0, 300.0, 1.5 },
+                                          { inf, 1500.0, 700.0, 1.8 } };
+
+// Model of Ikeda et al. (2012) with a low-velocity layer.
+std::vector<swd::Layer> const with_lvl{ { 10.0, 1500.0, 180.0, 1.78 },
+                                        { 10.0, 1700.0, 350.0, 1.84 },
+                                        { 20.0, 1550.0, 250.0, 1.81 },
+                                        { inf, 1950.0, 600.0, 1.93 } };
+
+double
+omega_of(double frequency)
+{
+  return 2.0 * std::numbers::pi * frequency;
+}
+
+void
+half_space()
+{
+  // Rayleigh wave of a homogeneous half-space with a Poisson's ratio of
+  // 0.25: c / beta = sqrt(2 - 2 / sqrt(3)).
+  swd::Profile const profile =
+    make_profile({ { inf, 1000.0 * std::sqrt(3.0), 1000.0, 2.0 } }, false);
+  double const omega = omega_of(5.0);
+  auto const c = swd::elastic_phase_velocities(
+    omega, swd::elastic_medium(profile, omega));
+  check(c.size() == 1, "one mode in a half-space");
+  if (not c.empty()) {
+    check_close(c[0], 1000.0 * std::sqrt(2.0 - 2.0 / std::sqrt(3.0)), 1e-8,
+                "Rayleigh-wave velocity");
+  }
+}
+
+void
+two_layers_case()
+{
+  // Reference values: mode-kissing (Pan and Chen, 2025), commit c8a1d2c.
+  swd::Profile const profile = make_profile(two_layers, false);
+  double const omega = omega_of(10.0);
+  swd::ElasticStats stats;
+  auto const c = swd::elastic_phase_velocities(
+    omega, swd::elastic_medium(profile, omega), {}, &stats);
+  std::vector<double> const expected{ 284.0003074155, 378.7027656069,
+                                      581.962173449, 695.9053650385 };
+  check(c.size() == expected.size(), "number of modes at 10 Hz");
+  for (size_t j = 0; j < std::min(c.size(), expected.size()); ++j) {
+    check_close(c[j], expected[j], 1e-5, "phase velocity of mode " +
+                                           std::to_string(j));
+  }
+  check(stats.unconfirmed == 0, "the number of modes is confirmed");
+}
+
+void
+low_velocity_layer()
+{
+  swd::Profile const profile = make_profile(with_lvl, false);
+  double const omega = omega_of(20.0);
+  swd::Medium<double> const medium = swd::elastic_medium(profile, omega);
+  swd::ElasticStats stats;
+  auto const c = swd::elastic_phase_velocities(omega, medium, {}, &stats);
+  std::vector<double> const expected{ 172.983560152, 262.5725967972,
+                                      266.5407080504, 311.8976636431,
+                                      347.6508308194, 456.395364789,
+                                      538.7407762005 };
+  check(c.size() == expected.size(), "number of modes at 20 Hz");
+  for (size_t j = 0; j < std::min(c.size(), expected.size()); ++j) {
+    check_close(c[j], expected[j], 1e-5, "phase velocity of mode " +
+                                           std::to_string(j));
+  }
+  check(stats.unconfirmed == 0, "the number of modes is confirmed");
+
+  // The count agrees with the number of roots in a part of the range.
+  check(swd::count_elastic_roots(omega, medium, 200.0, 300.0) == 2,
+        "two roots between 200 and 300 m/s");
+  check(swd::count_elastic_roots(omega, medium, 270.0, 300.0) == 0,
+        "no root between 270 and 300 m/s");
+}
+
+void
+close_pair()
+{
+  // High impedance contrast: at 13.8 Hz two modes are 10 m/s apart
+  // (482.657 and 492.453 m/s) and both lie between two samples of the
+  // first pass; they are found only by counting.
+  swd::Profile const profile = make_profile(
+    { { 20.0, 300.0, 150.0, 1.7 }, { inf, 2000.0, 1000.0, 2.0 } }, false);
+  double const omega = omega_of(13.8);
+  swd::Medium<double> const medium = swd::elastic_medium(profile, omega);
+
+  swd::ElasticOptions unverified;
+  unverified.verify = false;
+  auto const first_pass =
+    swd::elastic_phase_velocities(omega, medium, unverified);
+  swd::ElasticStats stats;
+  auto const c = swd::elastic_phase_velocities(omega, medium, {}, &stats);
+  check(c.size() == first_pass.size() + 2,
+        "counting recovers the pair that the first pass misses");
+  check(stats.unconfirmed == 0, "the number of modes is confirmed");
+  bool found_low = false;
+  bool found_high = false;
+  for (double v : c) {
+    found_low = found_low || std::abs(v - 482.657) < 1e-2;
+    found_high = found_high || std::abs(v - 492.453) < 1e-2;
+  }
+  check(found_low && found_high, "both modes of the pair are found");
+}
+
+void
+elastic_limit()
+{
+  // Q <= 0 in every layer: the roots are those of the elastic medium and
+  // the attenuation vanishes.
+  std::vector<swd::Layer> layers = with_lvl;
+  swd::Profile const elastic = make_profile(layers, false);
+  swd::Profile const lossless = make_profile(layers, true);
+  std::vector<double> const frequency{ 5.0, 12.0, 20.0 };
+  swd::Curves const a = swd::compute_curves(elastic, frequency);
+  swd::Curves const b = swd::compute_curves(lossless, frequency);
+  check(b.viscoelastic && not a.viscoelastic, "kind of medium");
+  check(b.viscoelastic_stats.unconfirmed == 0, "count confirmed");
+  for (size_t i = 0; i < frequency.size(); ++i) {
+    check(a.phase_velocity[i].size() == b.phase_velocity[i].size(),
+          "same number of modes");
+    for (size_t j = 0;
+         j < std::min(a.phase_velocity[i].size(), b.phase_velocity[i].size());
+         ++j) {
+      check_close(b.phase_velocity[i][j], a.phase_velocity[i][j], 1e-6,
+                  "phase velocity");
+      check_close(b.attenuation[i][j], 0.0, 1e-12, "attenuation");
+    }
+  }
+}
+
+void
+viscoelastic()
+{
+  // demo/OrgM1_viscoelastic.profile at 10 Hz. Reference values of the
+  // first three modes: surface_wave_dispersion_grtm (commit 582d8c3).
+  std::vector<swd::Layer> const layers{ { 40.0, 800.0, 300.0, 1.5, 10.0,
+                                          10.0 },
+                                        { inf, 1500.0, 700.0, 1.8, 30.0,
+                                          30.0 } };
+  swd::Profile const profile = make_profile(layers, true);
+  swd::Curves const curves = swd::compute_curves(profile, { 10.0 });
+  check(curves.viscoelastic_stats.unconfirmed == 0, "count confirmed");
+  std::vector<double> const c{ 283.9825297284245, 378.31884506591746,
+                               585.7535469911544 };
+  std::vector<double> const alpha{ 0.01116996022199967,
+                                   0.014196607290881836,
+                                   0.005344753700091953 };
+  check(curves.phase_velocity[0].size() >= c.size(), "at least three modes");
+  for (size_t j = 0; j < std::min(curves.phase_velocity[0].size(), c.size());
+       ++j) {
+    check_close(curves.phase_velocity[0][j], c[j], 1e-8 * c[j],
+                "phase velocity of mode " + std::to_string(j));
+    check_close(curves.attenuation[0][j], alpha[j], 1e-8 * alpha[j],
+                "attenuation of mode " + std::to_string(j));
+  }
+
+  // Every returned wavenumber is a root of the secular function.
+  double const omega = omega_of(10.0);
+  auto const medium = swd::viscoelastic_medium(profile, omega);
+  for (size_t j = 0; j < curves.phase_velocity[0].size(); ++j) {
+    Complex const k{ omega / curves.phase_velocity[0][j],
+                     -curves.attenuation[0][j] };
+    double const h = 1e-7 * std::abs(k);
+    Complex const derivative = (swd::secular_function(omega, k + h, medium) -
+                                swd::secular_function(omega, k - h, medium)) /
+                               (2.0 * h);
+    double const distance =
+      std::abs(swd::secular_function(omega, k, medium) / derivative) /
+      std::abs(k);
+    check(distance < 1e-10, "returned wavenumber is a root");
+  }
+
+  // With a reference frequency equal to the frequency itself, the
+  // constant-Q model gives the same medium.
+  swd::CurveOptions options;
+  options.reference_frequency = 10.0;
+  swd::Curves const same = swd::compute_curves(profile, { 10.0 }, options);
+  check(same.phase_velocity[0].size() == curves.phase_velocity[0].size(),
+        "same modes with the reference frequency");
+  for (size_t j = 0; j < std::min(same.phase_velocity[0].size(),
+                                  curves.phase_velocity[0].size());
+       ++j) {
+    check_close(same.phase_velocity[0][j], curves.phase_velocity[0][j],
+                1e-9 * c[0], "phase velocity with the reference frequency");
+  }
+}
+
+void
+attenuated_crossing()
+{
+  // High impedance contrast with attenuation at 13.2 Hz: two modes that
+  // only approach each other in the elastic medium cross, and there are two
+  // roots (about 791 and 994 m/s) where the elastic medium has one
+  // (816 m/s). The second one has no elastic counterpart.
+  std::vector<swd::Layer> const layers{ { 20.0, 300.0, 150.0, 1.7, 30.0,
+                                          30.0 },
+                                        { inf, 2000.0, 1000.0, 2.0, 90.0,
+                                          90.0 } };
+  swd::Profile const profile = make_profile(layers, true);
+  swd::CurveOptions options;
+  options.viscoelastic.max_attenuation_ratio = 0.5;
+  swd::Curves const curves = swd::compute_curves(profile, { 13.2 }, options);
+  check(curves.viscoelastic_stats.unconfirmed == 0, "count confirmed");
+  bool found_steep = false;
+  bool found_flat = false;
+  for (size_t j = 0; j < curves.phase_velocity[0].size(); ++j) {
+    double const c = curves.phase_velocity[0][j];
+    double const alpha = curves.attenuation[0][j];
+    found_steep = found_steep || (std::abs(c - 790.783) < 0.01 &&
+                                  std::abs(alpha - 0.04422) < 1e-4);
+    found_flat = found_flat || (std::abs(c - 993.73) < 0.01 &&
+                                std::abs(alpha - 0.003074) < 1e-5);
+  }
+  check(found_steep, "strongly attenuated root at 790.8 m/s");
+  check(found_flat, "weakly attenuated root at 993.7 m/s");
+}
+
+} // namespace
+
+int
+main(int argc, char** argv)
+{
+  std::map<std::string, std::function<void()>> const cases{
+    { "half_space", half_space },
+    { "two_layers", two_layers_case },
+    { "low_velocity_layer", low_velocity_layer },
+    { "close_pair", close_pair },
+    { "elastic_limit", elastic_limit },
+    { "viscoelastic", viscoelastic },
+    { "attenuated_crossing", attenuated_crossing },
+  };
+  if (argc != 2 || cases.find(argv[1]) == cases.end()) {
+    std::cerr << "usage: test_swd_delta <case>\n";
+    return 2;
+  }
+  cases.at(argv[1])();
+  if (failures == 0) {
+    std::cout << argv[1] << ": passed\n";
+  }
+  return failures == 0 ? 0 : 1;
+}

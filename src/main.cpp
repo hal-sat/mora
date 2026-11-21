@@ -1,0 +1,278 @@
+// Command-line interface of swd_delta.
+
+#include "swd_delta/curves.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+namespace fs = std::filesystem;
+
+char const* const usage = R"(Usage: swd_delta -if <profile> [options]
+
+Phase velocities of Rayleigh waves in a layered half-space, and their
+attenuation coefficients if the profile has Qp and Qs.
+
+  -if,  --input-file <path>            profile: one line per layer,
+                                       "thickness, Vp, Vs, rho[, Qp, Qs]";
+                                       the last line is the half-space
+                                       (thickness "infty")
+  -od,  --output-directory <path>      default: <profile>_results_delta/
+  -nfp, --num-frequency-points <n>     number of frequency intervals; the
+                                       frequencies are fmin + (fmax - fmin)
+                                       / n * i for i = 0 to n (default 250)
+  -lbf, --lower-bound-frequency <Hz>   fmin (default 0)
+  -ubf, --upper-bound-frequency <Hz>   fmax (default 25)
+  -el,  --elastic                      ignore Qp and Qs
+  -f0,  --reference-frequency <Hz>     frequency at which Vp and Vs of the
+                                       profile are defined; the constant-Q
+                                       model of Kjartansson (1979) is then
+                                       used (viscoelastic medium only)
+  -mar, --max-attenuation-ratio <x>    modes with alpha / Re(k) up to x are
+                                       searched for (default 0.3;
+                                       viscoelastic medium only)
+        --no-verify                    do not count the roots of an elastic
+                                       medium (faster, may miss modes)
+  -h,   --help
+)";
+
+struct Arguments
+{
+  std::string input_file;
+  std::string output_directory;
+  int nf = 250;
+  double fmin = 0.0;
+  double fmax = 25.0;
+  swd::CurveOptions options;
+};
+
+Arguments
+parse(int argc, char** argv)
+{
+  Arguments args;
+  auto const value = [&](int& i) -> std::string {
+    if (i + 1 >= argc) {
+      throw std::runtime_error(std::string{ argv[i] } + " needs a value");
+    }
+    return argv[++i];
+  };
+  auto const number = [&](int& i) {
+    std::string const name = argv[i];
+    std::string const v = value(i);
+    try {
+      size_t pos = 0;
+      double const x = std::stod(v, &pos);
+      if (pos != v.size()) {
+        throw std::invalid_argument(v);
+      }
+      return x;
+    } catch (std::exception const&) {
+      throw std::runtime_error(name + ": " + v + " is not a number");
+    }
+  };
+
+  for (int i = 1; i < argc; ++i) {
+    std::string const a = argv[i];
+    if (a == "-h" || a == "--help") {
+      std::cout << usage;
+      std::exit(0);
+    } else if (a == "-if" || a == "--input-file") {
+      args.input_file = value(i);
+    } else if (a == "-od" || a == "--output-directory") {
+      args.output_directory = value(i);
+    } else if (a == "-nfp" || a == "--num-frequency-points") {
+      double const x = number(i);
+      if (x != std::floor(x)) {
+        throw std::runtime_error(a + " must be an integer");
+      }
+      args.nf = static_cast<int>(x);
+    } else if (a == "-lbf" || a == "--lower-bound-frequency") {
+      args.fmin = number(i);
+    } else if (a == "-ubf" || a == "--upper-bound-frequency" ||
+               a == "--upper-bound_frequency") {
+      args.fmax = number(i);
+    } else if (a == "-el" || a == "--elastic") {
+      args.options.ignore_attenuation = true;
+    } else if (a == "-f0" || a == "--reference-frequency") {
+      args.options.reference_frequency = number(i);
+    } else if (a == "-mar" || a == "--max-attenuation-ratio") {
+      args.options.viscoelastic.max_attenuation_ratio = number(i);
+    } else if (a == "--no-verify") {
+      args.options.elastic.verify = false;
+    } else {
+      throw std::runtime_error("unknown option " + a);
+    }
+  }
+
+  if (args.input_file.empty()) {
+    throw std::runtime_error("-if (--input-file) is required");
+  }
+  if (args.nf < 1) {
+    throw std::runtime_error("--num-frequency-points must be positive");
+  }
+  if (args.fmin < 0.0 || not(args.fmax > args.fmin)) {
+    throw std::runtime_error("0 <= fmin < fmax must hold");
+  }
+  if (args.options.reference_frequency &&
+      not(*args.options.reference_frequency > 0.0)) {
+    throw std::runtime_error("--reference-frequency must be positive");
+  }
+  if (not(args.options.viscoelastic.max_attenuation_ratio > 0.0)) {
+    throw std::runtime_error("--max-attenuation-ratio must be positive");
+  }
+  return args;
+}
+
+// Frequency followed by the value of every mode; nan where a mode does not
+// exist.
+void
+write_table(fs::path const& path,
+            std::vector<double> const& frequency,
+            std::vector<std::vector<double>> const& table,
+            size_t n_modes)
+{
+  std::ofstream out{ path };
+  if (not out) {
+    throw std::runtime_error("cannot write " + path.string());
+  }
+  out << std::setprecision(18) << std::scientific;
+  for (size_t i = 0; i < table.size(); ++i) {
+    out << frequency[i];
+    for (size_t j = 0; j < n_modes; ++j) {
+      out << ", ";
+      if (j < table[i].size() && not std::isnan(table[i][j])) {
+        out << table[i][j];
+      } else {
+        out << "nan";
+      }
+    }
+    out << "\n";
+  }
+}
+
+int
+run(int argc, char** argv)
+{
+  Arguments const args = parse(argc, argv);
+
+  fs::path const input = fs::absolute(args.input_file);
+  swd::Profile const profile = swd::Profile::read(input.string());
+  bool const viscoelastic =
+    profile.has_attenuation && not args.options.ignore_attenuation;
+  if (args.options.reference_frequency && not viscoelastic) {
+    throw std::runtime_error(
+      "--reference-frequency requires a profile with Qp and Qs, and cannot "
+      "be used with --elastic");
+  }
+
+  fs::path output = args.output_directory.empty()
+                      ? input.parent_path() /
+                          (input.stem().string() + "_results_delta")
+                      : fs::absolute(args.output_directory);
+  fs::create_directories(output);
+
+  std::vector<double> frequency(args.nf + 1);
+  for (int i = 0; i <= args.nf; ++i) {
+    frequency[i] = args.fmin + (args.fmax - args.fmin) / args.nf * i;
+  }
+
+  auto const start = std::chrono::steady_clock::now();
+  swd::Curves const curves =
+    swd::compute_curves(profile, frequency, args.options);
+  double const seconds = std::chrono::duration<double>(
+                           std::chrono::steady_clock::now() - start)
+                           .count();
+
+  size_t const n_modes = std::max<size_t>(curves.max_modes(), 1);
+  write_table(output / "Rayl_phvs.csv", frequency, curves.phase_velocity,
+              n_modes);
+  // Remove the output of an earlier run with the other kind of medium.
+  if (viscoelastic) {
+    write_table(output / "Rayl_attens.csv", frequency, curves.attenuation,
+                n_modes);
+  } else {
+    fs::remove(output / "Rayl_attens.csv");
+  }
+
+  {
+    std::ofstream out{ output / "employed_params.txt" };
+    out << "nf = " << args.nf << " intervals\n";
+    out << "fmin = " << args.fmin << " Hz\n";
+    out << "fmax = " << args.fmax << " Hz\n";
+    out << "df = " << (args.fmax - args.fmin) / args.nf << " Hz\n";
+    if (viscoelastic) {
+      out << "medium = viscoelastic\n";
+      if (args.options.reference_frequency) {
+        out << "velocity_model = Kjartansson (1979)\n";
+        out << "reference_frequency = " << *args.options.reference_frequency
+            << " Hz\n";
+      } else {
+        out << "velocity_model = frequency independent\n";
+        out << "reference_frequency = None\n";
+      }
+      out << "max_attenuation_ratio = "
+          << args.options.viscoelastic.max_attenuation_ratio << "\n";
+    } else {
+      out << "medium = elastic"
+          << (profile.has_attenuation
+                ? " (Qp and Qs of the profile were ignored)"
+                : "")
+          << "\n";
+      out << "verify = " << (args.options.elastic.verify ? "yes" : "no")
+          << "\n";
+    }
+  }
+
+  size_t n_roots = 0;
+  for (size_t i = 0; i < curves.phase_velocity.size(); ++i) {
+    if (frequency[i] > 0.0) {
+      n_roots += curves.phase_velocity[i].size();
+    }
+  }
+  std::cout << (viscoelastic ? "viscoelastic" : "elastic") << " medium, "
+            << profile.layers.size() << " layers, " << frequency.size()
+            << " frequencies, up to " << curves.max_modes() << " modes, "
+            << n_roots << " roots in " << std::setprecision(3) << seconds
+            << " s\n";
+  std::cout << "results: " << output.string() << "\n";
+
+  long unconfirmed = 0;
+  if (viscoelastic) {
+    unconfirmed = curves.viscoelastic_stats.unconfirmed;
+    if (curves.viscoelastic_stats.negative_attenuation > 0) {
+      std::cerr << "note: "
+                << curves.viscoelastic_stats.negative_attenuation
+                << " root(s) with a negative attenuation coefficient were "
+                   "found and not written.\n";
+    }
+  } else if (args.options.elastic.verify) {
+    unconfirmed = curves.elastic_stats.unconfirmed;
+  }
+  if (unconfirmed > 0) {
+    std::cerr << "warning: the number of modes could not be confirmed at "
+              << unconfirmed << " frequency point(s); modes may be missing "
+                                "there.\n";
+  }
+  return 0;
+}
+
+} // namespace
+
+int
+main(int argc, char** argv)
+{
+  try {
+    return run(argc, argv);
+  } catch (std::exception const& e) {
+    std::cerr << "swd_delta: error: " << e.what() << "\n";
+    return 1;
+  }
+}
