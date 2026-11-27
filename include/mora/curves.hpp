@@ -16,8 +16,9 @@ struct CurveOptions
 {
   // Treat the medium as elastic even if the profile has Qp and Qs.
   bool ignore_attenuation = false;
-  // Reference frequency (Hz) of the velocities of the profile; see
-  // elastic_medium(). Only for a viscoelastic medium.
+  // Reference frequency (Hz) of the velocities and the quality factors of
+  // the profile; see viscoelastic_medium(). Only for a viscoelastic medium,
+  // and required if Q of the profile depends on the frequency.
   std::optional<double> reference_frequency;
   // Only the modes with the lowest phase velocities, up to this number
   // (0: all the modes).
@@ -64,7 +65,9 @@ struct Curves
 
 // The frequencies must be in ascending order and not negative. At zero
 // frequency, which is degenerate, the fundamental mode is extrapolated
-// linearly from the next two frequencies.
+// linearly from the next two frequencies. Throws std::invalid_argument if Q
+// of the profile depends on the frequency and the reference frequency is not
+// given or a positive frequency is not above Profile::lowest_frequency().
 Curves
 compute_curves(Profile const& profile,
                std::vector<double> const& frequencies,

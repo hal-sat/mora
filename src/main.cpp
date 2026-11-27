@@ -25,9 +25,12 @@ layered half-space, and their attenuation coefficients if the profile has Qp
 and Qs.
 
   -if,  --input-file <path>            profile: one line per layer,
-                                       "thickness, Vp, Vs, rho[, Qp, Qs]";
-                                       the last line is the half-space
-                                       (thickness "infty")
+                                       "thickness, Vp, Vs, rho[, Qp, Qs[,
+                                       alpha_Qp, alpha_Qs]]"; the last line
+                                       is the half-space (thickness "infty").
+                                       With the exponents alpha_Qp and
+                                       alpha_Qs, Q is nearly
+                                       Q (f / f0)^alpha (Mueller, 1983)
   -od,  --output-directory <path>      default: <profile>_results_mora/
   -nfp, --num-frequency-points <n>     number of frequency intervals; the
                                        frequencies are fmin + (fmax - fmin)
@@ -38,11 +41,14 @@ and Qs.
                                        phase velocities (default: all)
   -nmr, --no-medium-response           do not compute the medium responses
   -ne,  --no-ellipticity               do not compute the ellipticities
-  -el,  --elastic                      ignore Qp and Qs
-  -f0,  --reference-frequency <Hz>     frequency at which Vp and Vs of the
-                                       profile are defined; the constant-Q
-                                       model of Kjartansson (1979) is then
-                                       used (viscoelastic medium only)
+  -el,  --elastic                      ignore Qp, Qs and their exponents
+  -f0,  --reference-frequency <Hz>     frequency at which Vp, Vs, Qp and Qs
+                                       of the profile are defined
+                                       (viscoelastic medium only). Vp and Vs
+                                       then depend on the frequency: the
+                                       constant-Q model of Kjartansson (1979)
+                                       where the exponent is 0. Required if
+                                       an exponent is not 0
   -mar, --max-attenuation-ratio <x>    modes with alpha / Re(k) up to x are
                                        searched for (default 0.3;
                                        viscoelastic medium only)
@@ -190,6 +196,13 @@ run(int argc, char** argv)
       "be used with --elastic");
   }
 
+  bool const power_law = viscoelastic && profile.has_frequency_dependent_q();
+  if (power_law && not args.options.reference_frequency) {
+    throw std::runtime_error(
+      "-f0 (--reference-frequency) is required because alpha_Qp or alpha_Qs "
+      "of the profile is not zero");
+  }
+
   fs::path output = args.output_directory.empty()
                       ? input.parent_path() /
                           (input.stem().string() + "_results_mora")
@@ -251,9 +264,18 @@ run(int argc, char** argv)
     if (viscoelastic) {
       out << "medium = viscoelastic\n";
       if (args.options.reference_frequency) {
-        out << "velocity_model = Kjartansson (1979)\n";
+        out << "velocity_model = "
+            << (power_law ? "Mueller (1983) where the exponent of Q is not "
+                            "zero, Kjartansson (1979) elsewhere"
+                          : "Kjartansson (1979)")
+            << "\n";
         out << "reference_frequency = " << *args.options.reference_frequency
             << " Hz\n";
+        if (power_law) {
+          out << "lowest_frequency = "
+              << profile.lowest_frequency(*args.options.reference_frequency)
+              << " Hz\n";
+        }
       } else {
         out << "velocity_model = frequency independent\n";
         out << "reference_frequency = None\n";

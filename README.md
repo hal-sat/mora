@@ -80,6 +80,10 @@ build/mora -if demo/OrgM1.profile
 build/mora -if demo/OrgM1_viscoelastic.profile
 ```
 
+```bash
+build/mora -if demo/OrgM1_frequency_dependent_q.profile -f0 10
+```
+
 The results are written to `<name>_results_mora/` next to the input file
 (`-od` changes the directory). The program can be called from any directory.
 
@@ -90,10 +94,11 @@ The results are written to `<name>_results_mora/` next to the input file
   The search is then limited to the part of the range that contains them
 - `-nmr`: do not compute the medium responses
 - `-ne`: do not compute the ellipticities
-- `-el`: ignore Qp and Qs of the profile and treat the medium as elastic
-- `-f0`: reference frequency in Hz at which Vp and Vs of the profile are
-  defined; the causal constant-Q model of Kjartansson (1979) is then used.
-  Without it the complex velocities do not depend on the frequency
+- `-el`: ignore Qp, Qs and their exponents, and treat the medium as elastic
+- `-f0`: reference frequency in Hz at which Vp, Vs, Qp and Qs of the profile
+  are defined; the velocities then depend on the frequency so that the
+  medium is causal (see Input). Without it the complex velocities do not
+  depend on the frequency. It is required if an exponent of Q is not zero
   (viscoelastic medium only)
 - `-mar`: largest `alpha / Re(k)` of the modes that are searched for
   (default 0.3, at which the amplitude falls to about 15 % over one
@@ -112,6 +117,44 @@ layer is elastic).
 40, 800, 300, 1.5, 10, 10
 infty, 1500, 700, 1.8, 30, 30
 ```
+
+With `-f0` these are the phase velocities and the quality factors at the
+reference frequency `f0`, and the model of Kjartansson (1979), in which Q
+does not depend on the frequency, gives the velocities at the other
+frequencies.
+
+### Frequency-dependent Q
+
+Add the exponents `alpha_Qp` and `alpha_Qs` (between 0 and 1) to every layer
+for quality factors that increase with the frequency `f`, nearly as
+`Q (f / f0)^alpha_Q`. `-f0` is then required.
+
+```
+# Thickness (m), Vp (m/s), Vs (m/s), rho (t/m^3), Qp, Qs, alpha_Qp, alpha_Qs
+40, 800, 300, 1.5, 10, 10, 0.5, 0.5
+infty, 1500, 700, 1.8, 30, 30, 0, 0.3
+```
+
+- The model is the power law of Mueller (1983, his equations 11 and 12)
+  for the complex modulus `M = rho v^2` of each wave. With
+  `theta0 = arctan(1 / Q)` and `x = (f0 / f)^alpha_Q`,
+  `M(f) = M(f0) exp{theta0 [cot(alpha_Q pi / 2) - i] (1 - x)}`.
+- The quality factor is `cot(theta0 x)`. It is Q of the profile at `f0`,
+  and it follows the power law closely while it is much larger than 1 (for
+  Q = 20, `alpha_Q` = 0.7 and `f0` = 1 Hz: 100.3 at 10 Hz and 3.91 at
+  0.1 Hz, where the power law gives 100.2 and 3.99).
+- The modulus is an analytic function of `i f`, so the medium is causal,
+  and it tends to the constant-Q model as the exponent tends to zero. An
+  exponent of 0 is the constant-Q model itself: a profile whose exponents
+  are all zero gives the same results as one without them.
+- Q decreases toward low frequencies and vanishes at
+  `f0 (2 theta0 / pi)^(1 / alpha_Q)` (0.0073 `f0` for Q = 20 and `alpha_Q`
+  = 0.7). The frequencies must be above the largest of these over the
+  layers, which is written to `employed_params.txt`; otherwise the program
+  stops with an error.
+- Mueller has `1 / Q` where this program has `theta0`. The difference is of
+  the order of `Q^-2`; the arctangent makes Q exact at `f0` and the limit of
+  a vanishing exponent exact.
 
 ## Output
 
@@ -166,6 +209,13 @@ through `mora::elastic_phase_velocities()`,
   wave of the half-space, with `alpha / Re(k)` above the limit, or with a
   negative attenuation coefficient are not returned, although they are
   roots of the secular function.
+- Qp and Qs, and their exponents, are independent of each other. Nothing
+  checks that the attenuation of the bulk modulus that follows from them is
+  positive at every frequency.
+- The power law of Q is the approximation of Mueller (1983) for a large Q,
+  taken as the definition of the medium. Q departs from the power law where
+  it is not much larger than 1, and exponents below 0 (Q decreasing with
+  the frequency) are not supported.
 - The count relies on a path that is sampled finely enough. More than about
   ten roots that are much closer to each other than the predicted mean
   distance could escape it.
@@ -198,6 +248,8 @@ Programs in Seismology, both under the MIT License; see
   number of multimodes for Rayleigh waves, Chinese J. Geophys. 50, 222-230.
 - Kjartansson, E. (1979). Constant Q-wave propagation and attenuation, J.
   Geophys. Res. 84, 4737-4748.
+- Mueller, G. (1983). Rheological properties and velocity dispersion of a
+  medium with power-law dependence of Q on frequency, J. Geophys. 54, 20-29.
 - Pan, L., and X. Chen (2025). Efficient computation of dispersion curves in
   low-velocity-layered half-spaces, Bull. Seismol. Soc. Am. 115, 1381-1391.
   Its program (https://github.com/pan3rock/mode-kissing) was used to check

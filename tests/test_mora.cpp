@@ -5,10 +5,13 @@
 #include "mora/response.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <map>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -516,6 +519,292 @@ ellipticity_case()
   }
 }
 
+template<typename Function>
+bool
+throws_invalid_argument(Function const& function)
+{
+  try {
+    function();
+  } catch (std::invalid_argument const&) {
+    return true;
+  }
+  return false;
+}
+
+void
+frequency_dependent_q()
+{
+  double const pi = std::numbers::pi;
+  double const f_ref = 2.0;
+  // Qp, Qs and their exponents in the last four values.
+  std::vector<mora::Layer> const layers{
+    { 10.0, 1500.0, 180.0, 1.78, 20.0, 10.0, 0.5, 0.7 },
+    { inf, 1950.0, 600.0, 1.93, 100.0, 50.0, 0.2, 1.0 }
+  };
+  mora::Profile const profile = make_profile(layers, true);
+  std::vector<mora::Layer> constant_layers = layers;
+  for (mora::Layer& layer : constant_layers) {
+    layer.q_exponent_p = layer.q_exponent_s = 0.0;
+  }
+  mora::Profile const constant = make_profile(constant_layers, true);
+  check(profile.has_frequency_dependent_q(), "Q depends on the frequency");
+  check(not constant.has_frequency_dependent_q(), "constant Q");
+
+  struct Wave
+  {
+    Complex v;
+    double phase_velocity;
+    double c_0;
+    double q_0;
+    double exponent;
+  };
+  auto const waves = [&](mora::Profile const& model, double frequency) {
+    double const omega = omega_of(frequency);
+    auto const medium = mora::viscoelastic_medium(model, omega, f_ref);
+    auto const elastic = mora::elastic_medium(model, omega, f_ref);
+    std::vector<Wave> list;
+    for (size_t i = 0; i < model.layers.size(); ++i) {
+      mora::Layer const& layer = model.layers[i];
+      list.push_back({ medium.vp[i], elastic.vp[i], layer.vp, layer.qp,
+                       layer.q_exponent_p });
+      list.push_back({ medium.vs[i], elastic.vs[i], layer.vs, layer.qs,
+                       layer.q_exponent_s });
+    }
+    return list;
+  };
+
+  // At the reference frequency the medium is that of the constant-Q model:
+  // the velocities and Q of the profile.
+  {
+    std::vector<Wave> const a = waves(profile, f_ref);
+    std::vector<Wave> const b = waves(constant, f_ref);
+    for (size_t i = 0; i < a.size(); ++i) {
+      check_close(std::abs(a[i].v - b[i].v), 0.0, 1e-13 * a[i].c_0,
+                  "velocity at the reference frequency");
+      check_close(a[i].phase_velocity, a[i].c_0, 1e-13 * a[i].c_0,
+                  "phase velocity at the reference frequency");
+      Complex const modulus = a[i].v * a[i].v;
+      check_close(modulus.real() / modulus.imag(), a[i].q_0,
+                  1e-10 * a[i].q_0, "Q at the reference frequency");
+    }
+  }
+
+  for (double frequency : { 0.2, 1.0, 2.0, 7.0, 40.0 }) {
+    std::vector<Wave> const reference = waves(profile, f_ref);
+    std::vector<Wave> const list = waves(profile, frequency);
+    for (size_t i = 0; i < list.size(); ++i) {
+      Wave const& w = list[i];
+      double const theta_0 = std::atan(1.0 / w.q_0);
+      double const x = std::pow(f_ref / frequency, w.exponent);
+      Complex const modulus = w.v * w.v;
+      double const q = modulus.real() / modulus.imag();
+
+      // Q = cot(theta_0 x), close to the power law while Q >> 1.
+      check_close(q, 1.0 / std::tan(theta_0 * x), 1e-10 * q, "Q");
+      if (frequency >= f_ref) {
+        double const power_law = w.q_0 / x;
+        check_close(q, power_law, power_law / (w.q_0 * w.q_0),
+                    "Q follows the power law");
+      }
+
+      // The modulus is an analytic function of i omega (hence causal):
+      // M_inf exp{-(i omega / omega_c)^(-a) / sin(a pi / 2)} with
+      // (omega_c / omega_0)^a = theta_0.
+      double const f_c = f_ref * std::pow(theta_0, 1.0 / w.exponent);
+      auto const analytic = [&](double f) {
+        return std::exp(-std::pow(Complex{ 0.0, f / f_c }, -w.exponent) /
+                        std::sin(0.5 * pi * w.exponent));
+      };
+      Complex const ratio = modulus / (reference[i].v * reference[i].v);
+      check_close(std::abs(ratio - analytic(frequency) / analytic(f_ref)),
+                  0.0, 1e-12 * std::abs(ratio), "analytic modulus");
+
+      // The elastic medium has the phase velocities.
+      check_close(w.phase_velocity, 1.0 / (1.0 / w.v).real(),
+                  1e-13 * w.c_0, "phase velocity");
+
+      // Eq. (17) of Mueller (1983), which has 1 / Q_0 for theta_0.
+      if (frequency >= f_ref) {
+        double const mueller =
+          w.c_0 * std::exp((1.0 - x) / std::tan(0.5 * pi * w.exponent) /
+                           (2.0 * w.q_0));
+        check_close(w.phase_velocity, mueller,
+                    mueller / (w.q_0 * w.q_0), "eq. (17) of Mueller");
+      }
+    }
+  }
+
+  // The constant-Q model is the limit of a vanishing exponent.
+  {
+    std::vector<mora::Layer> small_layers = layers;
+    for (mora::Layer& layer : small_layers) {
+      layer.q_exponent_p = layer.q_exponent_s = 1e-9;
+    }
+    mora::Profile const small = make_profile(small_layers, true);
+    for (double frequency : { 0.1, 9.0 }) {
+      std::vector<Wave> const a = waves(small, frequency);
+      std::vector<Wave> const b = waves(constant, frequency);
+      for (size_t i = 0; i < a.size(); ++i) {
+        check_close(std::abs(a[i].v - b[i].v), 0.0, 1e-8 * a[i].c_0,
+                    "limit of a vanishing exponent");
+      }
+    }
+  }
+
+  // Q vanishes at the lowest frequency: that of Qs of the first layer here.
+  {
+    double const lowest = profile.lowest_frequency(f_ref);
+    check_close(lowest,
+                f_ref * std::pow(2.0 * std::atan(0.1) / pi, 1.0 / 0.7),
+                1e-12, "lowest frequency");
+    check(constant.lowest_frequency(f_ref) == 0.0,
+          "no lowest frequency for a constant Q");
+    Complex const v =
+      mora::viscoelastic_medium(profile, omega_of(1.0001 * lowest), f_ref)
+        .vs[0];
+    double const q = (v * v).real() / (v * v).imag();
+    check(q > 0.0 && q < 1e-3, "Q is small just above the lowest frequency");
+    check(throws_invalid_argument([&] {
+            mora::viscoelastic_medium(profile, omega_of(0.9999 * lowest),
+                                      f_ref);
+          }),
+          "no medium below the lowest frequency");
+    mora::CurveOptions options;
+    options.reference_frequency = f_ref;
+    check(throws_invalid_argument([&] {
+            mora::compute_curves(profile, { 0.5 * lowest, 1.0 }, options);
+          }),
+          "no curves below the lowest frequency");
+  }
+
+  // The reference frequency is required, but not if Q is ignored.
+  check(throws_invalid_argument(
+          [&] { mora::viscoelastic_medium(profile, omega_of(1.0)); }),
+        "medium without the reference frequency");
+  check(throws_invalid_argument(
+          [&] { mora::compute_curves(profile, { 5.0 }); }),
+        "curves without the reference frequency");
+  {
+    mora::CurveOptions options;
+    options.ignore_attenuation = true;
+    mora::Curves const a = mora::compute_curves(profile, { 5.0 }, options);
+    mora::Curves const b = mora::compute_curves(constant, { 5.0 }, options);
+    check(not a.phase_velocity[0].empty() &&
+            a.phase_velocity[0] == b.phase_velocity[0],
+          "the exponents are ignored with the attenuation");
+  }
+
+  // Exponents out of range, and an exponent of an elastic layer.
+  for (double exponent : { -0.1, 1.5 }) {
+    std::vector<mora::Layer> bad = layers;
+    bad[0].q_exponent_s = exponent;
+    check(throws_invalid_argument([&] {
+            mora::viscoelastic_medium(make_profile(bad, true), omega_of(5.0),
+                                      f_ref);
+          }),
+          "exponent out of range");
+  }
+  {
+    std::vector<mora::Layer> const elastic{ { inf, 1500.0, 700.0, 1.8, 0.0,
+                                             0.0, 0.5, 0.5 } };
+    check(not make_profile(elastic, true).has_frequency_dependent_q(),
+          "the exponent of an elastic layer has no effect");
+  }
+
+  // Curves: the same roots as the constant-Q model at the reference
+  // frequency, and weaker attenuation above it.
+  {
+    std::vector<mora::Layer> const power{
+      { 40.0, 800.0, 300.0, 1.5, 10.0, 10.0, 0.6, 0.6 },
+      { inf, 1500.0, 700.0, 1.8, 30.0, 30.0, 0.3, 0.3 }
+    };
+    std::vector<mora::Layer> fixed = power;
+    for (mora::Layer& layer : fixed) {
+      layer.q_exponent_p = layer.q_exponent_s = 0.0;
+    }
+    mora::CurveOptions options;
+    options.reference_frequency = 10.0;
+    std::vector<double> const frequencies{ 10.0, 20.0 };
+    mora::Curves const a = mora::compute_curves(make_profile(power, true),
+                                                frequencies, options);
+    mora::Curves const b = mora::compute_curves(make_profile(fixed, true),
+                                                frequencies, options);
+    check(a.viscoelastic_stats.unconfirmed == 0, "count confirmed");
+    check(a.phase_velocity[0].size() == b.phase_velocity[0].size() &&
+            not a.phase_velocity[0].empty(),
+          "same modes at the reference frequency");
+    for (size_t j = 0; j < std::min(a.phase_velocity[0].size(),
+                                    b.phase_velocity[0].size());
+         ++j) {
+      check_close(a.phase_velocity[0][j], b.phase_velocity[0][j],
+                  1e-9 * b.phase_velocity[0][j],
+                  "phase velocity at the reference frequency");
+      check_close(a.attenuation[0][j], b.attenuation[0][j],
+                  1e-9 * b.attenuation[0][j],
+                  "attenuation at the reference frequency");
+    }
+    check(not a.attenuation[1].empty() && not b.attenuation[1].empty() &&
+            a.attenuation[1][0] < 0.8 * b.attenuation[1][0],
+          "weaker attenuation above the reference frequency");
+
+    double const omega = omega_of(20.0);
+    auto const medium =
+      mora::viscoelastic_medium(make_profile(power, true), omega, 10.0);
+    for (size_t j = 0; j < a.phase_velocity[1].size(); ++j) {
+      Complex const k{ omega / a.phase_velocity[1][j],
+                       -a.attenuation[1][j] };
+      double const h = 1e-7 * std::abs(k);
+      Complex const derivative =
+        (mora::secular_function(omega, k + h, medium) -
+         mora::secular_function(omega, k - h, medium)) /
+        (2.0 * h);
+      double const distance =
+        std::abs(mora::secular_function(omega, k, medium) / derivative) /
+        std::abs(k);
+      check(distance < 1e-10, "returned wavenumber is a root");
+    }
+  }
+
+  // Profiles with 8 values per layer.
+  {
+    std::string const path = "test_frequency_dependent_q.profile";
+    auto const write = [&](std::string const& text) {
+      std::ofstream out{ path };
+      out << text;
+    };
+    write("# thickness, Vp, Vs, rho, Qp, Qs, alpha_Qp, alpha_Qs\n"
+          "10.0, 1500.0, 180.0, 1.78, 20.0, 10.0, 0.5, 0.7\n"
+          "infty, 1950.0, 600.0, 1.93, 100.0, 50.0, 0.0, 1.0\n");
+    mora::Profile const read = mora::Profile::read(path);
+    check(read.has_attenuation && read.layers.size() == 2 &&
+            read.layers[0].q_exponent_p == 0.5 &&
+            read.layers[0].q_exponent_s == 0.7 &&
+            read.layers[1].q_exponent_p == 0.0 &&
+            read.layers[1].q_exponent_s == 1.0 && read.layers[1].qs == 50.0,
+          "profile with exponents");
+
+    auto const cannot_read = [&](std::string const& text) {
+      write(text);
+      try {
+        mora::Profile::read(path);
+      } catch (std::runtime_error const&) {
+        return true;
+      }
+      return false;
+    };
+    check(cannot_read("infty, 1950.0, 600.0, 1.93, 100.0, 50.0, 0.5\n"),
+          "7 values");
+    check(cannot_read("infty, 1950.0, 600.0, 1.93, 100.0, 50.0, 0.5, 1.2\n"),
+          "exponent above 1");
+    check(cannot_read("infty, 1950.0, 600.0, 1.93, 100.0, 50.0, -0.5, 0.2\n"),
+          "negative exponent");
+    check(cannot_read("10.0, 1500.0, 180.0, 1.78, 20.0, 10.0\n"
+                      "infty, 1950.0, 600.0, 1.93, 100.0, 50.0, 0.5, 0.2\n"),
+          "different numbers of values");
+    std::remove(path.c_str());
+  }
+}
+
 } // namespace
 
 int
@@ -532,6 +821,7 @@ main(int argc, char** argv)
     { "medium_response", medium_response_case },
     { "max_modes", max_modes },
     { "ellipticity", ellipticity_case },
+    { "frequency_dependent_q", frequency_dependent_q },
   };
   if (argc != 2 || cases.find(argv[1]) == cases.end()) {
     std::cerr << "usage: test_mora <case>\n";

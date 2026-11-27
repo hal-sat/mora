@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
+#include <string>
 
 namespace mora {
 
@@ -39,6 +41,25 @@ compute_curves(Profile const& profile,
     curves.ellipticity.resize(n);
     if (curves.viscoelastic) {
       curves.ellipticity_phase.resize(n);
+    }
+  }
+
+  if (curves.viscoelastic && profile.has_frequency_dependent_q()) {
+    if (not options.reference_frequency) {
+      throw std::invalid_argument(
+        "the reference frequency is required because Q of the profile "
+        "depends on the frequency");
+    }
+    double const lowest =
+      profile.lowest_frequency(*options.reference_frequency);
+    for (double f : frequencies) {
+      if (f > 0.0 && not(f > lowest)) {
+        throw std::invalid_argument(
+          "the frequency " + std::to_string(f) + " Hz is not above " +
+          std::to_string(lowest) +
+          " Hz, where Q of a layer vanishes for the exponents of the "
+          "profile and the reference frequency");
+      }
     }
   }
 
